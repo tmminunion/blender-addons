@@ -3,6 +3,8 @@ import json
 import os
 
 import bpy
+import math
+
 from bpy.props import EnumProperty
 
 from .. import preferences
@@ -10,28 +12,43 @@ from ..utils import board_preview_3d, ludo_board, naming
 from . import common
 
 
+PROP_TYPES = ("island", "ring", "block", "cylinder", "cone", "sphere")
+
+
+def _marker_type(name):
+    lname = name.lower()
+    for t in PROP_TYPES:
+        if lname.startswith("ludoprop_" + t):
+            return t
+    return None
+
+
 def _collect_prop_markers(context):
-    """Konversi objek Empty bernama LudoProp_island* / LudoProp_ring* menjadi list props JSON."""
+    """Konversi Empty bernama LudoProp_<jenis>* (island/ring/block/cylinder/cone/sphere) menjadi list props JSON.
+
+    Skala Empty = ukuran objek (lebar X, tinggi Z, kedalaman Y); lokasi = pusat objek.
+    Warna per objek bisa diatur lewat custom property `ludo_color` / `ludo_accent` (hex).
+    """
     props = []
+    s = context.scene.ludo3d
     for obj in context.scene.objects:
         if obj.type != "EMPTY":
             continue
-        lname = obj.name.lower()
-        if lname.startswith("ludoprop_island"):
-            ptype = "island"
-        elif lname.startswith("ludoprop_ring"):
-            ptype = "ring"
-        else:
+        ptype = _marker_type(obj.name)
+        if ptype is None:
             continue
         # Blender (X, Y, Z) -> Godot/glTF (X, Z, -Y)
         loc = obj.location
         scl = obj.scale
+        color = obj.get("ludo_color") or ludo_board.rgb_to_hex(s.map_frame_color)
+        accent = obj.get("ludo_accent") or ludo_board.rgb_to_hex(s.map_trim_color)
         props.append({
             "type": ptype,
             "pos": [round(loc.x, 3), round(loc.z, 3), round(-loc.y, 3)],
             "scale": [round(scl.x, 3), round(scl.z, 3), round(scl.y, 3)],
-            "color": ludo_board.rgb_to_hex(context.scene.ludo3d.map_frame_color),
-            "accent": ludo_board.rgb_to_hex(context.scene.ludo3d.map_trim_color),
+            "rot_y": round(math.degrees(obj.rotation_euler.z), 2),
+            "color": str(color),
+            "accent": str(accent),
         })
     return props
 
@@ -98,24 +115,39 @@ class LUDO3D_OT_load_ludo_board(bpy.types.Operator):
 class LUDO3D_OT_add_board_marker(bpy.types.Operator):
     bl_idname = "ludo3d.add_board_marker"
     bl_label = "Tambah Marker Prop"
-    bl_description = "Tambahkan Empty penanda posisi pulau/ring di viewport"
+    bl_description = "Tambahkan Empty penanda prop (pulau/ring/blok/silinder/kerucut/bola) di viewport"
     bl_options = {"REGISTER", "UNDO"}
 
     marker_type: EnumProperty(
         name="Jenis",
-        items=[("island", "Pulau", ""), ("ring", "Ring", "")],
+        items=[
+            ("island", "Pulau", ""),
+            ("ring", "Ring", ""),
+            ("block", "Blok", ""),
+            ("cylinder", "Silinder", ""),
+            ("cone", "Kerucut", ""),
+            ("sphere", "Bola", ""),
+        ],
         default="island",
     )
 
     def execute(self, context):
-        bpy.ops.object.empty_add(type="PLAIN_AXES", location=(0.0, 0.0, -1.5 if self.marker_type == "island" else -0.35))
-        obj = context.active_object
-        obj.name = "LudoProp_" + self.marker_type
-        if self.marker_type == "island":
-            obj.scale = (18.5, 18.5, 2.3)
+        t = self.marker_type
+        display = {"block": "CUBE", "cylinder": "CIRCLE", "cone": "CONE", "sphere": "SPHERE"}.get(t, "PLAIN_AXES")
+        if t == "island":
+            loc, scl = (0.0, 0.0, -1.5), (18.5, 18.5, 2.3)
+        elif t == "ring":
+            loc, scl = (0.0, 0.0, -0.35), (10.8, 10.8, 0.14)
         else:
-            obj.scale = (10.8, 10.8, 0.14)
-        self.report({"INFO"}, "Marker %s ditambahkan." % obj.name)
+            # Di luar papan (Godot z=+11 -> Blender y=-11), pusat setinggi separuh tinggi
+            loc, scl = (0.0, -11.0, 1.0), (2.0, 2.0, 2.0)
+        bpy.ops.object.empty_add(type=display, location=loc)
+        obj = context.active_object
+        obj.name = "LudoProp_" + t
+        obj.scale = scl
+        if t not in ("island", "ring"):
+            obj.empty_display_size = 0.5  # skala 1 = ukuran 1 unit penuh
+        self.report({"INFO"}, "Marker %s ditambahkan (Extrude = ubah Scale, E/S di viewport)." % obj.name)
         return {"FINISHED"}
 
 

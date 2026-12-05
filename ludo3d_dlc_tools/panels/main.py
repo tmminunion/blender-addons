@@ -219,6 +219,12 @@ class LUDO3D_PT_map(_Base, bpy.types.Panel):
         row = col.row(align=True)
         row.operator("ludo3d.add_board_marker", text="+ Pulau", icon="EMPTY_AXIS").marker_type = "island"
         row.operator("ludo3d.add_board_marker", text="+ Ring", icon="MESH_TORUS").marker_type = "ring"
+        row = col.row(align=True)
+        row.operator("ludo3d.add_board_marker", text="+ Blok", icon="MESH_CUBE").marker_type = "block"
+        row.operator("ludo3d.add_board_marker", text="+ Silinder", icon="MESH_CYLINDER").marker_type = "cylinder"
+        row = col.row(align=True)
+        row.operator("ludo3d.add_board_marker", text="+ Kerucut", icon="MESH_CONE").marker_type = "cone"
+        row.operator("ludo3d.add_board_marker", text="+ Bola", icon="MESH_UVSPHERE").marker_type = "sphere"
 
         col.separator()
         col.prop(s, "confirm_overwrite")
