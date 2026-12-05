@@ -1,16 +1,18 @@
 bl_info = {
     "name": "Ludo3D DLC Tools",
     "author": "nufat",
-    "version": (0, 1, 0),
+    "version": (0, 2, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar (N) > Ludo3D",
-    "description": "Siapkan pion/karakter (GLB), map, dan paket DLC untuk game 3D Ludo (Godot)",
+    "description": "Siapkan pion/karakter (GLB), papan 3D Ludo (JSON), dan 1-klik publish DLC ke game 3D Ludo",
     "category": "Import-Export",
 }
 
 import bpy
 
 from . import preferences, properties
+from .operators import dlc as op_dlc
+from .operators import map as op_map
 from .operators import pawn as op_pawn
 from .operators import project as op_project
 from .panels import main as panels_main
@@ -21,6 +23,8 @@ _CLASSES = (
     properties.LUDO3D_PG_Settings,
     op_project.LUDO3D_OT_check_project,
     *op_pawn.CLASSES,
+    *op_map.CLASSES,
+    *op_dlc.CLASSES,
     panels_main.LUDO3D_PT_main,
     panels_main.LUDO3D_PT_pawn,
     panels_main.LUDO3D_PT_map,

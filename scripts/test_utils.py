@@ -49,12 +49,69 @@ check("check_info pion buruk: FAIL(tris) + WARN(pivot/material)", "FAIL" in lv a
 # naming & manifest
 check("sanitize_id", naming.sanitize_id(" Juara Cyber!! ") == "juara_cyber")
 check("is_valid_id", naming.is_valid_id("a_1") and not naming.is_valid_id("A b"))
-glb = os.path.join(ROOT, "samples", "ninja_hijau.glb")
-if os.path.isfile(glb):
-    e, errs = manifest.build_entry(glb, "pawn", "ninja_hijau", 1, url="https://x/y.glb")
+import json
+import struct
+import tempfile
+
+import map_checks
+
+
+def make_glb(path, height=1.4, half=0.3, material="TeamPrimary", y0=0.0):
+    """GLB sintetis: kotak (12 tris) dengan 1 material bernama."""
+    v = [(x, y, z) for x in (-half, half) for y in (y0, y0 + height) for z in (-half, half)]
+    idx = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]
+    pos = b"".join(struct.pack("<3f", *p) for p in v)
+    ind = struct.pack("<%dH" % len(idx), *idx) + b"\x00\x00"  # pad ke kelipatan 4
+    blob = pos + ind
+    gltf = {
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+        "materials": [{"name": material}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 8, "type": "VEC3",
+             "min": [-half, y0, -half], "max": [half, y0 + height, half]},
+            {"bufferView": 1, "componentType": 5123, "count": len(idx), "type": "SCALAR"}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": len(pos)},
+                        {"buffer": 0, "byteOffset": len(pos), "byteLength": len(ind) - 2}],
+        "buffers": [{"byteLength": len(blob)}],
+    }
+    js = json.dumps(gltf).encode()
+    js += b" " * (-len(js) % 4)
+    total = 12 + 8 + len(js) + 8 + len(blob)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, total))
+        f.write(struct.pack("<I4s", len(js), b"JSON") + js)
+        f.write(struct.pack("<I4s", len(blob), b"BIN\x00") + blob)
+
+
+with tempfile.TemporaryDirectory() as td:
+    good_p = os.path.join(td, "good.glb")
+    make_glb(good_p)
+    info, res = glb_checks.check_pawn(good_p)
+    lv = [l for l, _ in res]
+    check("GLB sintetis bagus: tris=12, tinggi 1.4", info["tris"] == 12 and near(info["height"], 1.4, 1e-4))
+    check("GLB sintetis bagus: tanpa FAIL/WARN", "FAIL" not in lv and "WARN" not in lv)
+    off_p = os.path.join(td, "off.glb")
+    make_glb(off_p, y0=0.5, material="Kulit")
+    _i, res = glb_checks.check_pawn(off_p)
+    msgs = " | ".join(m for _, m in res)
+    check("GLB pivot salah & tanpa material tim -> WARN", "pivot bukan di kaki" in msgs and "tidak ada material" in msgs)
+    junk = os.path.join(td, "junk.glb")
+    open(junk, "wb").write(b"hello")
+    check("GLB palsu -> FAIL", glb_checks.check_pawn(junk)[0] is None)
+    e, errs = manifest.build_entry(good_p, "pawn", "good_pawn", 1, url="https://x/y.glb")
     check("manifest valid tanpa error", e is not None and not errs and len(e["sha256"]) == 64)
-    info, res = glb_checks.check_pawn(glb)
-    check("sampel GLB tanpa FAIL", all(l != "FAIL" for l, _ in res))
+    e, errs = manifest.build_entry(good_p, "map", "Bad Id", 0)
+    check("manifest salah dilaporkan (kind/ext, id, versi)", len(errs) >= 3)
+
+# validator map sintetis
+pal = {k: [0.5, 0.5, 0.5] for k in map_checks.PALETTE_KEYS}
+good_map = {"palette": pal}
+check("map minimal valid", map_checks.check_map_text(json.dumps(good_map))[0][0] == "OK")
+bad = {"palette": {k: v for k, v in pal.items() if k != "water"}}
+check("map tanpa warna 'water' ditolak", map_checks.check_map_text(json.dumps(bad))[0][0] == "FAIL")
+check("map bases salah ditolak", map_checks.check_map_text(json.dumps(dict(good_map, bases=[[0, 0]])))[0][0] == "FAIL")
+check("map JSON rusak ditolak", map_checks.check_map_text("{")[0][0] == "FAIL")
 
 # Urutan matriks yang dipakai operator (Rz @ S @ T(-c)) harus menghasilkan dasar z=0 & terpusat
 try:
@@ -76,3 +133,41 @@ except ImportError:
 
 print("\n%s" % ("SEMUA LOLOS" if not fails else "GAGAL: %d" % len(fails)))
 sys.exit(1 if fails else 0)
+
+
+
+def test_ludo_board_and_dlc_client():
+    import tempfile, zipfile
+    import ludo_board, dlc_client
+
+    assert ludo_board.rgb_to_hex((1.0, 0.5, 0.0)) == "#ff8000"
+    r, g, b = ludo_board.hex_to_rgb("#ff8000")
+    assert abs(r - 1.0) < 0.01 and abs(g - 0.5) < 0.01 and abs(b) < 0.01
+
+    brd = ludo_board.default_ludo_board("pulau_tes", "Pulau Tes")
+    chk = ludo_board.check_ludo_board(brd)
+    assert any(l == "OK" for l, _ in chk) and not any(l == "FAIL" for l, _ in chk)
+
+    bad = ludo_board.check_ludo_board({"id": "X", "board": {"team_colors": ["#fff"]}})
+    assert any(l == "FAIL" for l, _ in bad)
+
+    nxt, ex = dlc_client.next_version_for_id([{"id": "pulau_senja", "version": 3}], "pulau_senja")
+    assert nxt == 4 and ex is not None
+    nxt2, ex2 = dlc_client.next_version_for_id([{"id": "pulau_senja", "version": 3}], "baru_nih")
+    assert nxt2 == 1 and ex2 is None
+
+    body, ctype = dlc_client.encode_multipart({"id": "tes"}, "file", "tes.glb", b"glTF1234", "model/gltf-binary")
+    assert b"glTF1234" in body and "multipart/form-data; boundary=" in ctype
+
+    with tempfile.TemporaryDirectory() as td:
+        sample = os.path.join(td, "tes.json")
+        with open(sample, "w", encoding="utf-8") as fh:
+            fh.write("{}")
+        zpath = os.path.join(td, "pkg.zip")
+        dlc_client.create_dlc_zip(sample, {"id": "tes", "version": 1}, zpath)
+        with zipfile.ZipFile(zpath) as zf:
+            names = set(zf.namelist())
+            assert "tes.json" in names and "manifest.json" in names
+    print("[ OK ] ludo_board & dlc_client (RGB<->Hex, validasi, next_version, multipart, zip)")
+
+test_ludo_board_and_dlc_client()

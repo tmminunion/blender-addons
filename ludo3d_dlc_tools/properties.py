@@ -1,16 +1,36 @@
 """Pengaturan per-scene (disimpan di .blend)."""
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import (
+    BoolProperty,
+    EnumProperty,
+    FloatProperty,
+    FloatVectorProperty,
+    IntProperty,
+    StringProperty,
+)
 
 try:
     from .utils.naming import DLC_KINDS
+    from .utils.ludo_board import CENTER_STYLES, YARD_DECOS
 except ImportError:
-    DLC_KINDS = ("pawn", "map")
+    DLC_KINDS = ("pawn", "ludo", "map")
+    CENTER_STYLES = ("monumen", "candi", "menara", "kristal", "piramida", "kubah")
+    YARD_DECOS = ("taman", "pohon", "lampion", "batu", "kristal", "obor", "kosong")
 
 _KIND_ITEMS = [(k, k, "") for k in DLC_KINDS]
+_CENTER_ITEMS = [(k, k.title(), "") for k in CENTER_STYLES]
+_YARD_ITEMS = [(k, k.title(), "") for k in YARD_DECOS]
+_UNLOCK_ITEMS = [
+    ("free", "Gratis (Free)", "Langsung terbuka untuk semua pemain"),
+    ("shop", "Toko VP (Shop)", "Beli menggunakan VP di game"),
+    ("mission", "Hadiah Misi", "Terbuka dari klaim misi"),
+    ("battlepass", "Battle Pass", "Terbuka dari level Battle Pass"),
+    ("timed", "Event Terbatas", "Terbuka selama jadwal event"),
+]
 
 
 class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
+    # Fase 3: Pion
     pawn_id: StringProperty(name="ID Pion", description="a-z, 0-9, _ (mis. juara_cyber)", default="")
     pawn_target_height: FloatProperty(
         name="Tinggi Target", description="Game menskalakan pion DLC ke ~1.40, jadi 1.4 paling aman",
@@ -20,9 +40,38 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
         min=-360.0, max=360.0, default=0.0)
     pawn_target_tris: IntProperty(name="Target Tris", min=200, max=100000, default=3900)
     last_report: StringProperty(name="Laporan", default="")
-    map_id: StringProperty(name="ID Map", description="a-z, 0-9, _ (mis. pulau_neon)", default="")
+
+    # Fase 4: Map / Papan Ludo 3D (kind: "ludo")
+    map_id: StringProperty(name="ID Papan", description="a-z, 0-9, _ (mis. pulau_senja)", default="papan_baru")
+    map_title: StringProperty(name="Judul Papan", default="Papan Baru")
+    map_center_style: EnumProperty(name="Monumen Tengah", items=_CENTER_ITEMS, default="monumen")
+    map_yard_deco: EnumProperty(name="Dekor Markas", items=_YARD_ITEMS, default="taman")
+    map_yard_elevation: FloatProperty(name="Elevasi Markas", min=0.0, max=1.5, default=0.42, precision=2)
+    map_home_step_rise: FloatProperty(name="Tinggi Tangga Home", min=0.0, max=0.5, default=0.14, precision=2)
+    map_frame_color: FloatVectorProperty(name="Frame", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.23, 0.20, 0.18))
+    map_trim_color: FloatVectorProperty(name="Trim Emas", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.96, 0.77, 0.26))
+    map_tile_color: FloatVectorProperty(name="Ubin Utama", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.93, 0.95, 0.96))
+    map_tile_alt_color: FloatVectorProperty(name="Ubin Alt", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.85, 0.88, 0.93))
+    map_center_color: FloatVectorProperty(name="Tengah", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.12, 0.16, 0.23))
+    map_sky_top: FloatVectorProperty(name="Langit Atas", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.11, 0.31, 0.85))
+    map_sky_horizon: FloatVectorProperty(name="Horizon", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.58, 0.77, 0.99))
+    map_team_0: FloatVectorProperty(name="Tim 1 (Merah)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.94, 0.27, 0.27))
+    map_team_1: FloatVectorProperty(name="Tim 2 (Hijau)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.13, 0.77, 0.37))
+    map_team_2: FloatVectorProperty(name="Tim 3 (Kuning)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.92, 0.70, 0.03))
+    map_team_3: FloatVectorProperty(name="Tim 4 (Biru)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.23, 0.51, 0.96))
+
+    # Fase 5: Paket DLC & Publish
     dlc_kind: EnumProperty(name="Kind", items=_KIND_ITEMS, default="pawn")
     dlc_id: StringProperty(name="ID Paket", default="")
-    dlc_title: StringProperty(name="Judul", default="")
+    dlc_title: StringProperty(name="Judul di Game", default="")
+    dlc_description: StringProperty(name="Deskripsi", default="")
     dlc_version: IntProperty(name="Versi", min=1, default=1)
+    dlc_unlock_type: EnumProperty(name="Unlock", items=_UNLOCK_ITEMS, default="free")
+    dlc_cost_vp: IntProperty(name="Harga VP", min=0, max=100000, default=0)
+    dlc_required: BoolProperty(name="Wajib unduh saat startup", default=False)
+    dlc_file_path: StringProperty(
+        name="File Aset", description="Path .glb (pion) atau .json (papan ludo)", subtype="FILE_PATH", default="")
+    dlc_public_url: StringProperty(
+        name="URL Publik (opsional)", description="Hanya perlu jika publish langsung ke /api/dlc tanpa Web Studio", default="")
+
     confirm_overwrite: BoolProperty(name="Izinkan timpa file", default=False)

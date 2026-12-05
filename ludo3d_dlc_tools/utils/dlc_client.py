@@ -1,0 +1,163 @@
+"""dlc_client.py — klien HTTP stdlib untuk katalog live DLC, zip paket, dan 1-klik publish (tanpa bpy)."""
+import http.cookiejar
+import json
+import os
+import urllib.error
+import urllib.request
+import uuid
+import zipfile
+
+
+def fetch_live_catalog(api_base, game="ludo3d", timeout=20):
+    """Ambil daftar paket DLC aktif dari server. Kembalikan (packages:list, error:str)."""
+    base = str(api_base or "https://thecuptip.nufat.id").rstrip("/")
+    url = "%s/api/dlc?game=%s" % (base, game)
+    req = urllib.request.Request(
+        url,
+        headers={"Accept": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.2"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            pkgs = data.get("packages", []) if isinstance(data, dict) else []
+            return pkgs, ""
+    except Exception as exc:
+        return [], "Gagal ambil katalog DLC: %s" % exc
+
+
+def next_version_for_id(packages, pkg_id):
+    """Hitung versi berikutnya dari katalog live. Kembalikan (next_ver:int, existing:dict|None)."""
+    for p in packages or []:
+        if str(p.get("id", "")).strip() == str(pkg_id or "").strip():
+            try:
+                cur = int(p.get("version") or 1)
+            except (TypeError, ValueError):
+                cur = 1
+            return max(cur + 1, 1), p
+    return 1, None
+
+
+def encode_multipart(fields, file_field, filename, file_bytes, content_type="application/octet-stream"):
+    """Bangun body multipart/form-data murni stdlib (untuk upload .glb)."""
+    boundary = "----Ludo3DAddon" + uuid.uuid4().hex
+    chunks = []
+    for k, v in fields.items():
+        chunks.append(("--" + boundary + "\r\n").encode("utf-8"))
+        chunks.append(('Content-Disposition: form-data; name="%s"\r\n\r\n' % k).encode("utf-8"))
+        chunks.append((str(v) + "\r\n").encode("utf-8"))
+
+    chunks.append(("--" + boundary + "\r\n").encode("utf-8"))
+    chunks.append(
+        ('Content-Disposition: form-data; name="%s"; filename="%s"\r\n' % (file_field, filename)).encode("utf-8")
+    )
+    chunks.append(("Content-Type: %s\r\n\r\n" % content_type).encode("utf-8"))
+    chunks.append(file_bytes)
+    chunks.append(("\r\n--" + boundary + "--\r\n").encode("utf-8"))
+    return b"".join(chunks), "multipart/form-data; boundary=" + boundary
+
+
+def publish_direct_to_dlc_server(api_base, admin_key, payload, timeout=30):
+    """Upsert metadata DLC langsung ke /api/dlc dengan X-Admin-Key."""
+    if not admin_key:
+        raise ValueError("Admin Key belum diisi (set env LUDO3D_ADMIN_KEY atau isi di Preferences).")
+    url = str(api_base or "https://thecuptip.nufat.id").rstrip("/") + "/api/dlc"
+    body = dict(payload)
+    body["action"] = "upsert"
+    body.setdefault("target_games", "ludo3d")
+    raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=raw,
+        method="POST",
+        headers={
+            "Content-Type": "application/json; charset=utf-8",
+            "Accept": "application/json",
+            "X-Admin-Key": admin_key,
+            "User-Agent": "Ludo3DBlenderAddon/0.2",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            text = resp.read().decode("utf-8", errors="replace")
+            try:
+                return json.loads(text)
+            except Exception:
+                return {"raw": text}
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError("Server DLC menolak (%d): %s" % (exc.code, err_body[:240])) from exc
+
+
+def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90):
+    """1-Klik Publish via 3D Ludo Studio Next.js (login PIN cookie -> /api/publish-dlc)."""
+    base = str(studio_url or "https://3d-ludo-studio.vercel.app").rstrip("/")
+    if not pin:
+        raise ValueError("PIN Studio belum diisi (set env LUDO3D_STUDIO_PIN atau isi di Preferences).")
+    if not os.path.isfile(file_path):
+        raise FileNotFoundError("File aset tidak ditemukan: %s" % file_path)
+
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    # 1) Login dengan PIN -> dapatkan HttpOnly session cookie
+    login_req = urllib.request.Request(
+        base + "/api/auth/login",
+        data=json.dumps({"pin": str(pin).strip()}).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.2"},
+    )
+    try:
+        with opener.open(login_req, timeout=20) as resp:
+            login_data = json.loads(resp.read().decode("utf-8"))
+            if not login_data.get("ok"):
+                raise RuntimeError(login_data.get("error") or "Login PIN Studio gagal")
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError("Login PIN Studio ditolak (%d): %s" % (exc.code, err_body[:200])) from exc
+
+    # 2) Upload ke /api/publish-dlc
+    kind_clean = str(kind).strip().lower()
+    if kind_clean == "ludo":
+        with open(file_path, "r", encoding="utf-8") as fh:
+            board_obj = json.load(fh)
+        payload = dict(meta)
+        payload["kind"] = "ludo"
+        payload["data"] = board_obj
+        body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        ctype = "application/json; charset=utf-8"
+    else:
+        with open(file_path, "rb") as fh:
+            glb_bytes = fh.read()
+        fields = {k: str(v) for k, v in meta.items() if v is not None}
+        fields["kind"] = "pawn"
+        body_bytes, ctype = encode_multipart(
+            fields,
+            file_field="file",
+            filename=os.path.basename(file_path),
+            file_bytes=glb_bytes,
+            content_type="model/gltf-binary",
+        )
+
+    pub_req = urllib.request.Request(
+        base + "/api/publish-dlc",
+        data=body_bytes,
+        method="POST",
+        headers={"Content-Type": ctype, "Accept": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.2"},
+    )
+    try:
+        with opener.open(pub_req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError("Publish via Studio gagal (%d): %s" % (exc.code, err_body[:240])) from exc
+
+
+def create_dlc_zip(file_path, entry, out_zip_path, thumb_path=None):
+    """Buat arsip ZIP paket DLC berisi aset + manifest.json (+ thumbnail opsional)."""
+    os.makedirs(os.path.dirname(os.path.abspath(out_zip_path)), exist_ok=True)
+    with zipfile.ZipFile(out_zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.write(file_path, arcname=os.path.basename(file_path))
+        zf.writestr("manifest.json", json.dumps(entry, indent=2, ensure_ascii=False) + "\n")
+        if thumb_path and os.path.isfile(thumb_path):
+            zf.write(thumb_path, arcname="thumb" + os.path.splitext(thumb_path)[1].lower())
+    return out_zip_path

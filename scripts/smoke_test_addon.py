@@ -21,7 +21,7 @@ def make_bpy():
     bpy.__path__ = []  # tandai sebagai paket agar `from bpy.props import ...` jalan
     bpy.props = types.ModuleType("bpy.props")
     for n in ("StringProperty", "IntProperty", "BoolProperty", "EnumProperty",
-              "FloatProperty", "PointerProperty", "CollectionProperty"):
+              "FloatProperty", "FloatVectorProperty", "PointerProperty", "CollectionProperty"):
         setattr(bpy.props, n, prop)
     sys.modules["bpy.props"] = bpy.props
     reg = []

@@ -12,6 +12,16 @@ class _Base:
     bl_category = "Ludo3D"
 
 
+def _draw_report(layout, report_str):
+    if not report_str:
+        return
+    box = layout.box()
+    box.label(text="Laporan terakhir")
+    for line in report_str.split("\n"):
+        lvl, _, msg = line.partition("|")
+        box.label(text=msg, icon=LEVEL_ICON.get(lvl, "DOT"))
+
+
 class LUDO3D_PT_main(_Base, bpy.types.Panel):
     bl_label = "Ludo3D DLC Tools"
     bl_idname = "LUDO3D_PT_main"
@@ -21,7 +31,7 @@ class LUDO3D_PT_main(_Base, bpy.types.Panel):
         root = preferences.project_dir(context)
         ok = os.path.isfile(os.path.join(root, "project.godot"))
         col.label(text="Project: " + (os.path.basename(root) or root), icon="CHECKMARK" if ok else "ERROR")
-        col.label(text="Buka sub-panel di bawah.")
+        col.label(text="Studio: " + preferences.resolve_studio_url(context).replace("https://", ""), icon="URL")
 
 
 class LUDO3D_PT_pawn(_Base, bpy.types.Panel):
@@ -56,42 +66,96 @@ class LUDO3D_PT_pawn(_Base, bpy.types.Panel):
         col.prop(s, "confirm_overwrite")
         col.operator("ludo3d.export_pawn", icon="EXPORT")
 
-        if s.last_report:
-            box = self.layout.box()
-            box.label(text="Laporan terakhir")
-            for line in s.last_report.split("\n"):
-                lvl, _, msg = line.partition("|")
-                box.label(text=msg, icon=LEVEL_ICON.get(lvl, "DOT"))
+        _draw_report(self.layout, s.last_report)
 
 
 class LUDO3D_PT_map(_Base, bpy.types.Panel):
-    bl_label = "Map"
+    bl_label = "Papan 3D Ludo (Map)"
     bl_idname = "LUDO3D_PT_map"
     bl_parent_id = "LUDO3D_PT_main"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         s = context.scene.ludo3d
-        col = self.layout.column()
+        col = self.layout.column(align=True)
         col.prop(s, "map_id")
-        col.label(text="Map = JSON prosedural (bukan GLB)", icon="INFO")
-        col.label(text="Editor palet/base/prop: Fase 4", icon="TIME")
+        col.prop(s, "map_title")
+        col.operator("ludo3d.load_ludo_board", icon="IMPORT")
+
+        col.separator()
+        col.label(text="Tema & Geometri")
+        col.prop(s, "map_center_style")
+        col.prop(s, "map_yard_deco")
+        col.prop(s, "map_yard_elevation")
+        col.prop(s, "map_home_step_rise")
+
+        col.separator()
+        col.label(text="Palet Papan & Langit")
+        row = col.row(align=True)
+        row.prop(s, "map_frame_color", text="Frame")
+        row.prop(s, "map_trim_color", text="Trim")
+        row = col.row(align=True)
+        row.prop(s, "map_tile_color", text="Ubin")
+        row.prop(s, "map_tile_alt_color", text="Alt")
+        row = col.row(align=True)
+        row.prop(s, "map_center_color", text="Tengah")
+        row.prop(s, "map_sky_top", text="Langit")
+        col.prop(s, "map_sky_horizon", text="Horizon")
+
+        col.separator()
+        col.label(text="Warna 4 Tim")
+        row = col.row(align=True)
+        row.prop(s, "map_team_0", text="")
+        row.prop(s, "map_team_1", text="")
+        row.prop(s, "map_team_2", text="")
+        row.prop(s, "map_team_3", text="")
+
+        col.separator()
+        col.label(text="Marker Prop (Empty)")
+        row = col.row(align=True)
+        row.operator("ludo3d.add_board_marker", text="+ Pulau", icon="EMPTY_AXIS").marker_type = "island"
+        row.operator("ludo3d.add_board_marker", text="+ Ring", icon="MESH_TORUS").marker_type = "ring"
+
+        col.separator()
+        col.prop(s, "confirm_overwrite")
+        col.operator("ludo3d.export_ludo_board", icon="EXPORT")
+
+        _draw_report(self.layout, s.last_report)
 
 
 class LUDO3D_PT_dlc(_Base, bpy.types.Panel):
-    bl_label = "Paket DLC"
+    bl_label = "Paket DLC & Publish"
     bl_idname = "LUDO3D_PT_dlc"
     bl_parent_id = "LUDO3D_PT_main"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         s = context.scene.ludo3d
-        col = self.layout.column()
+        col = self.layout.column(align=True)
         col.prop(s, "dlc_kind")
         col.prop(s, "dlc_id")
         col.prop(s, "dlc_title")
+        col.prop(s, "dlc_description")
         col.prop(s, "dlc_version")
-        col.label(text="Manifest + sha256 + zip: Fase 5", icon="TIME")
+        col.operator("ludo3d.check_live_dlc", icon="FILE_REFRESH")
+
+        col.separator()
+        col.prop(s, "dlc_unlock_type")
+        if s.dlc_unlock_type == "shop":
+            col.prop(s, "dlc_cost_vp")
+        col.prop(s, "dlc_required")
+        col.prop(s, "dlc_file_path")
+
+        col.separator()
+        col.operator("ludo3d.publish_via_studio", icon="WORLD")
+        col.operator("ludo3d.build_dlc_package", icon="PACKAGE")
+
+        col.separator()
+        col.label(text="Opsional: Register Langsung (/api/dlc)")
+        col.prop(s, "dlc_public_url")
+        col.operator("ludo3d.publish_direct_dlc", icon="EXPORT")
+
+        _draw_report(self.layout, s.last_report)
 
 
 class LUDO3D_PT_project(_Base, bpy.types.Panel):
@@ -105,4 +169,3 @@ class LUDO3D_PT_project(_Base, bpy.types.Panel):
         col = self.layout.column()
         col.operator("ludo3d.check_project", icon="FILE_REFRESH")
         col.prop(s, "confirm_overwrite")
-        col.label(text="Copy to Project: Fase 6", icon="TIME")

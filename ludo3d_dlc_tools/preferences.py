@@ -5,7 +5,9 @@ import bpy
 from bpy.props import StringProperty
 
 DEFAULT_API_BASE = "https://thecuptip.nufat.id"
+DEFAULT_STUDIO_URL = "https://3d-ludo-studio.vercel.app"
 ADMIN_KEY_ENV = "LUDO3D_ADMIN_KEY"
+STUDIO_PIN_ENV = "LUDO3D_STUDIO_PIN"
 
 
 class LUDO3D_AP_Preferences(bpy.types.AddonPreferences):
@@ -24,15 +26,26 @@ class LUDO3D_AP_Preferences(bpy.types.AddonPreferences):
         subtype="DIR_PATH",
         default="//ludo3d_exports/",
     )
+    studio_url: StringProperty(
+        name="Web Studio URL",
+        description="URL 3D Ludo Studio Next.js untuk 1-klik publish (otomatis upload GitHub + server DLC)",
+        default=DEFAULT_STUDIO_URL,
+    )
+    studio_pin: StringProperty(
+        name="PIN Web Studio",
+        description=("PIN login Web Studio. Lebih aman pakai environment variable " + STUDIO_PIN_ENV),
+        subtype="PASSWORD",
+        default="",
+    )
     api_base: StringProperty(
-        name="API Base",
-        description="Server DLC (endpoint /api/dlc?game=ludo3d)",
+        name="DLC Server URL",
+        description="Server DLC langsung (endpoint /api/dlc?game=ludo3d)",
         default=DEFAULT_API_BASE,
     )
     admin_key: StringProperty(
-        name="Admin Key",
-        description=("Kunci Admin Panel untuk upload DLC. Disimpan polos di userpref Blender; "
-                     "lebih aman pakai environment variable " + ADMIN_KEY_ENV),
+        name="Admin Key (Langsung)",
+        description=("Kunci Admin Panel untuk publish langsung ke /api/dlc (tanpa Studio). "
+                     "Lebih aman pakai env " + ADMIN_KEY_ENV),
         subtype="PASSWORD",
         default="",
     )
@@ -42,6 +55,13 @@ class LUDO3D_AP_Preferences(bpy.types.AddonPreferences):
         col.prop(self, "project_path")
         col.prop(self, "export_dir")
         col.separator()
+        col.label(text="1-Klik Publish via 3D Ludo Studio (Direkomendasikan):", icon="URL")
+        col.prop(self, "studio_url")
+        col.prop(self, "studio_pin")
+        if os.environ.get(STUDIO_PIN_ENV):
+            col.label(text="PIN Studio dari env " + STUDIO_PIN_ENV + " dipakai.", icon="INFO")
+        col.separator()
+        col.label(text="Atau Publish Langsung ke Server DLC:", icon="WORLD")
         col.prop(self, "api_base")
         col.prop(self, "admin_key")
         if os.environ.get(ADMIN_KEY_ENV):
@@ -63,6 +83,27 @@ def resolve_admin_key(context=None):
         return env
     p = get_prefs(context)
     return (p.admin_key or "").strip() if p else ""
+
+
+def resolve_studio_pin(context=None):
+    """Env var menang atas prefs. Jangan pernah dicetak/di-log."""
+    env = os.environ.get(STUDIO_PIN_ENV, "").strip()
+    if env:
+        return env
+    p = get_prefs(context)
+    return (p.studio_pin or "").strip() if p else ""
+
+
+def resolve_studio_url(context=None):
+    p = get_prefs(context)
+    raw = (p.studio_url or "").strip() if p else ""
+    return raw or DEFAULT_STUDIO_URL
+
+
+def resolve_api_base(context=None):
+    p = get_prefs(context)
+    raw = (p.api_base or "").strip() if p else ""
+    return raw or DEFAULT_API_BASE
 
 
 def project_dir(context=None):
