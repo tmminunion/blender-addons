@@ -1,0 +1,43 @@
+bl_info = {
+    "name": "Ludo3D DLC Tools",
+    "author": "nufat",
+    "version": (0, 1, 0),
+    "blender": (4, 2, 0),
+    "location": "View3D > Sidebar (N) > Ludo3D",
+    "description": "Siapkan pion/karakter (GLB), map, dan paket DLC untuk game 3D Ludo (Godot)",
+    "category": "Import-Export",
+}
+
+import bpy
+
+from . import preferences, properties
+from .operators import project as op_project
+from .panels import main as panels_main
+
+# Urutan penting: PropertyGroup & Preferences dulu, panel induk sebelum sub-panel.
+_CLASSES = (
+    preferences.LUDO3D_AP_Preferences,
+    properties.LUDO3D_PG_Settings,
+    op_project.LUDO3D_OT_check_project,
+    panels_main.LUDO3D_PT_main,
+    panels_main.LUDO3D_PT_pawn,
+    panels_main.LUDO3D_PT_map,
+    panels_main.LUDO3D_PT_dlc,
+    panels_main.LUDO3D_PT_project,
+)
+
+
+def register():
+    for cls in _CLASSES:
+        bpy.utils.register_class(cls)
+    bpy.types.Scene.ludo3d = bpy.props.PointerProperty(type=properties.LUDO3D_PG_Settings)
+
+
+def unregister():
+    del bpy.types.Scene.ludo3d
+    for cls in reversed(_CLASSES):
+        bpy.utils.unregister_class(cls)
+
+
+if __name__ == "__main__":
+    register()

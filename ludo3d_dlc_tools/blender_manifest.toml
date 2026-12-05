@@ -1,0 +1,15 @@
+schema_version = "1.0.0"
+
+id = "ludo3d_dlc_tools"
+version = "0.1.0"
+name = "Ludo3D DLC Tools"
+tagline = "Siapkan pion, map, dan paket DLC untuk game 3D Ludo"
+maintainer = "nufat"
+type = "add-on"
+
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Baca project 3d-ludo dan tulis hasil export (GLB/JSON/paket DLC)"
+network = "Ambil katalog DLC dan (opsional) upload paket ke server DLC"

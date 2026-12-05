@@ -14,18 +14,19 @@ Legenda: `[x]` selesai · `[ ]` belum
 - [x] `scripts/validate_glb.py` — cek tris, ukuran, tinggi (simulasi auto-fit game), pivot, material tim; parser GLB murni stdlib
 - [x] `scripts/validate_map_json.py` — port aturan `MapLoader.validate` (12 kunci palet, tipe data)
 - [x] `scripts/make_manifest.py` — hitung `sha256`, sanitasi ID (`[a-z0-9_]`), cek ekstensi vs kind, tulis entry manifest
-- [x] `scripts/build_zip.py` — zip addon ke `exports/` (pakai `zipfile`, Termux tidak punya `zip`)
+- [x] `scripts/build_zip.py` — zip addon ke `exports/` (layout Extension; `--legacy` untuk add-on lama; pakai `zipfile`)
 - [x] `utils/` murni Python (tanpa `bpy`): `naming.py`, `hashing.py`, `manifest.py`, `glb_checks.py`, `map_checks.py`
 - [x] Test semua `utils/` di Termux dengan sampel (35 pion bawaan: 0 FAIL; kasus rusak terdeteksi)
 - [ ] Validasi kind lain: `ludo` / `dice` / `flag` / `track` / `stadium` JSON (aturan di `DlcManager.gd`)
 - [ ] Cek hadap +Z otomatis (belum bisa dari bbox; butuh heuristik/preview)
 
 ## Fase 2 — Skeleton Addon
-- [ ] `__init__.py` dengan `bl_info` (Blender 4.2+), `register()` / `unregister()`
-- [ ] `blender_manifest.toml` untuk Extensions format
-- [ ] `preferences.py`: path project `3d-ludo`, API base (default `https://thecuptip.nufat.id`), admin key (field password)
-- [ ] N-panel "Ludo3D" di 3D Viewport dengan 4 sub-panel (Pawn, Map, DLC, Project)
-- [ ] Cek syntax: `python3 -m py_compile` semua file
+- [x] `__init__.py` dengan `bl_info` (Blender 4.2+), `register()` / `unregister()`
+- [x] `blender_manifest.toml` untuk Extensions format (versi dicek sama dengan `bl_info` saat build)
+- [x] `preferences.py`: path project `3d-ludo`, folder export, API base, admin key (env `LUDO3D_ADMIN_KEY` menang atas prefs)
+- [x] N-panel "Ludo3D" di 3D Viewport dengan 4 sub-panel (Pawn, Map, DLC, Project) + operator `Cek Project 3d-ludo`
+- [x] Cek syntax (`py_compile`) + `scripts/smoke_test_addon.py` (bpy palsu: import, register, unregister)
+- [ ] **Uji di Blender asli** (install zip, panel muncul, tombol Cek Project jalan) — belum bisa dari Termux
 
 ## Fase 3 — Modul A: Pawn/Karakter
 - [ ] Operator **Normalize Pawn** (pivot kaki, tinggi 1.8, hadap +Z, apply transform)

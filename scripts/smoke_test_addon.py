@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Uji asap addon TANPA Blender: pakai bpy palsu (stub) untuk cek import, register/unregister,
+dan konvensi dasar (bl_idname, parent panel). Bukan pengganti uji di Blender asli.
+"""
+import importlib
+import os
+import sys
+import types
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+PKG = "ludo3d_dlc_tools"
+
+
+def make_bpy():
+    bpy = types.ModuleType("bpy")
+    mk = lambda n: type(n, (), {})
+    bpy.types = types.SimpleNamespace(
+        Panel=mk("Panel"), Operator=mk("Operator"), AddonPreferences=mk("AddonPreferences"),
+        PropertyGroup=mk("PropertyGroup"), Scene=mk("Scene"))
+    prop = lambda **kw: ("prop", kw)
+    bpy.__path__ = []  # tandai sebagai paket agar `from bpy.props import ...` jalan
+    bpy.props = types.ModuleType("bpy.props")
+    for n in ("StringProperty", "IntProperty", "BoolProperty", "EnumProperty",
+              "FloatProperty", "PointerProperty", "CollectionProperty"):
+        setattr(bpy.props, n, prop)
+    sys.modules["bpy.props"] = bpy.props
+    reg = []
+    bpy.utils = types.SimpleNamespace(
+        register_class=reg.append, unregister_class=lambda c: reg.remove(c))
+    bpy.path = types.SimpleNamespace(abspath=lambda p: os.path.expanduser(p))
+    bpy.context = types.SimpleNamespace(preferences=types.SimpleNamespace(addons={}))
+    bpy._reg = reg
+    return bpy
+
+
+def main():
+    bpy = make_bpy()
+    sys.modules["bpy"] = bpy
+    sys.path.insert(0, ROOT)
+    mod = importlib.import_module(PKG)
+    errs = []
+
+    mod.register()
+    n = len(bpy._reg)
+    if n != len(mod._CLASSES):
+        errs.append("register: %d kelas terdaftar, harap %d" % (n, len(mod._CLASSES)))
+    if not hasattr(bpy.types.Scene, "ludo3d"):
+        errs.append("Scene.ludo3d tidak terpasang")
+
+    ids = {getattr(c, "bl_idname", None) for c in mod._CLASSES}
+    for c in mod._CLASSES:
+        bid = getattr(c, "bl_idname", None)
+        if bid is None:
+            continue
+        if issubclass(c, bpy.types.Panel) and not bid.startswith("LUDO3D_PT_"):
+            errs.append("bl_idname panel salah: %s" % bid)
+        if issubclass(c, bpy.types.Operator) and ("." not in bid or bid != bid.lower()):
+            errs.append("bl_idname operator harus 'kategori.nama' huruf kecil: %s" % bid)
+        par = getattr(c, "bl_parent_id", None)
+        if par and par not in ids:
+            errs.append("%s: parent %s tidak terdaftar" % (bid, par))
+    names = [c.__name__ for c in mod._CLASSES]
+    if len(names) != len(set(names)):
+        errs.append("nama kelas duplikat")
+
+    mod.unregister()
+    if bpy._reg:
+        errs.append("unregister: %d kelas tersisa" % len(bpy._reg))
+    if hasattr(bpy.types.Scene, "ludo3d"):
+        errs.append("Scene.ludo3d tidak terhapus")
+
+    if errs:
+        for e in errs:
+            print("[FAIL] " + e)
+        return 1
+    print("[ OK ] import, register (%d kelas) & unregister bersih" % n)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
