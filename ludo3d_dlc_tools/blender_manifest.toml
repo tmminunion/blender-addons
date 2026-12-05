@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
 id = "ludo3d_dlc_tools"
-version = "0.5.1"
+version = "0.5.2"
 name = "Ludo3D DLC Tools"
-tagline = "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, 1-klik Export & Publish DLC + Streamable HTTP MCP"
+tagline = "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, Auto-Thumbnail PNG, 1-klik publish DLC & MCP"
 maintainer = "nufat"
 type = "add-on"
 
@@ -12,4 +12,4 @@ license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]
 files = "Baca project 3d-ludo, cache katalog aset, dan tulis hasil export (GLB/JSON/paket DLC)"
-network = "Unduh katalog pion/map dari 3D Ludo Studio & server DLC, publish DLC, dan jalankan Streamable HTTP MCP Server"
+network = "Unduh katalog pion/map dari 3D Ludo Studio & server DLC, publish DLC + thumbnail, dan jalankan MCP Server"

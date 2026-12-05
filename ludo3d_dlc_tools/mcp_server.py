@@ -361,12 +361,20 @@ def _execute_blender_tool(name, args):
             "required": "false",
             "active": "true",
         }
+        thumb_path = ""
+        try:
+            from .operators import dlc as op_dlc
+            thumb_path = op_dlc.render_auto_thumbnail(ctx, kind, pkg_id)
+        except Exception:
+            thumb_path = ""
+
         pub = dlc_client.publish_via_studio_api(
             preferences.resolve_studio_url(ctx),
             preferences.resolve_studio_pin(ctx),
             kind,
             meta,
             fpath,
+            thumb_path=thumb_path,
         )
         return {"ok": True, "published": pub}
 

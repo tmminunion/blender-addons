@@ -1,4 +1,5 @@
 """dlc_client.py — klien HTTP stdlib untuk katalog live DLC, zip paket, dan 1-klik publish (tanpa bpy)."""
+import base64
 import http.cookiejar
 import json
 import os
@@ -37,8 +38,8 @@ def next_version_for_id(packages, pkg_id):
     return 1, None
 
 
-def encode_multipart(fields, file_field, filename, file_bytes, content_type="application/octet-stream"):
-    """Bangun body multipart/form-data murni stdlib (untuk upload .glb)."""
+def encode_multipart(fields, file_field, filename, file_bytes, content_type="application/octet-stream", extra_files=None):
+    """Bangun body multipart/form-data murni stdlib (mendukung file utama + thumbnail opsional)."""
     boundary = "----Ludo3DAddon" + uuid.uuid4().hex
     chunks = []
     for k, v in fields.items():
@@ -46,13 +47,19 @@ def encode_multipart(fields, file_field, filename, file_bytes, content_type="app
         chunks.append(('Content-Disposition: form-data; name="%s"\r\n\r\n' % k).encode("utf-8"))
         chunks.append((str(v) + "\r\n").encode("utf-8"))
 
-    chunks.append(("--" + boundary + "\r\n").encode("utf-8"))
-    chunks.append(
-        ('Content-Disposition: form-data; name="%s"; filename="%s"\r\n' % (file_field, filename)).encode("utf-8")
-    )
-    chunks.append(("Content-Type: %s\r\n\r\n" % content_type).encode("utf-8"))
-    chunks.append(file_bytes)
-    chunks.append(("\r\n--" + boundary + "--\r\n").encode("utf-8"))
+    all_files = [(file_field, filename, file_bytes, content_type)]
+    if extra_files:
+        all_files.extend(extra_files)
+    for f_field, f_name, f_bytes, f_ct in all_files:
+        chunks.append(("--" + boundary + "\r\n").encode("utf-8"))
+        chunks.append(
+            ('Content-Disposition: form-data; name="%s"; filename="%s"\r\n' % (f_field, f_name)).encode("utf-8")
+        )
+        chunks.append(("Content-Type: %s\r\n\r\n" % f_ct).encode("utf-8"))
+        chunks.append(f_bytes)
+        chunks.append(b"\r\n")
+
+    chunks.append(("--" + boundary + "--\r\n").encode("utf-8"))
     return b"".join(chunks), "multipart/form-data; boundary=" + boundary
 
 
@@ -88,8 +95,8 @@ def publish_direct_to_dlc_server(api_base, admin_key, payload, timeout=30):
         raise RuntimeError("Server DLC menolak (%d): %s" % (exc.code, err_body[:240])) from exc
 
 
-def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90):
-    """1-Klik Publish via 3D Ludo Studio Next.js (login PIN cookie -> /api/publish-dlc)."""
+def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90, thumb_path=None):
+    """1-Klik Publish via 3D Ludo Studio Next.js (login PIN cookie -> /api/publish-dlc + auto thumbnail PNG)."""
     base = str(studio_url or "https://3d-ludo-studio.vercel.app").rstrip("/")
     if not pin:
         raise ValueError("PIN Web Studio belum diisi (isi di Edit > Preferences > Add-ons > Ludo3D DLC Tools).")
@@ -121,7 +128,12 @@ def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90):
         err_body = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError("Login PIN Studio ditolak (%d): %s" % (exc.code, err_body[:200])) from exc
 
-    # 2) Upload ke /api/publish-dlc
+    thumb_bytes = None
+    if thumb_path and os.path.isfile(thumb_path):
+        with open(thumb_path, "rb") as tfh:
+            thumb_bytes = tfh.read()
+
+    # 2) Upload ke /api/publish-dlc (+ thumbnail jika ada)
     kind_clean = str(kind).strip().lower()
     if kind_clean == "ludo":
         with open(file_path, "r", encoding="utf-8") as fh:
@@ -129,6 +141,8 @@ def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90):
         payload = dict(meta)
         payload["kind"] = "ludo"
         payload["data"] = board_obj
+        if thumb_bytes and len(thumb_bytes) > 64:
+            payload["thumb_base64"] = base64.b64encode(thumb_bytes).decode("ascii")
         body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         ctype = "application/json; charset=utf-8"
     else:
@@ -136,12 +150,16 @@ def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90):
             glb_bytes = fh.read()
         fields = {k: str(v) for k, v in meta.items() if v is not None}
         fields["kind"] = "pawn"
+        extra = []
+        if thumb_bytes and len(thumb_bytes) > 64:
+            extra.append(("thumb", os.path.basename(thumb_path), thumb_bytes, "image/png"))
         body_bytes, ctype = encode_multipart(
             fields,
             file_field="file",
             filename=os.path.basename(file_path),
             file_bytes=glb_bytes,
             content_type="model/gltf-binary",
+            extra_files=extra,
         )
 
     pub_headers = {

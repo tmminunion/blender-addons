@@ -1,5 +1,6 @@
-"""Operator Modul C — Paket DLC, Cek Katalog Live, dan 1-Klik Publish (Fase 5)."""
+"""Operator Modul C — Paket DLC, Cek Katalog Live, Auto-Thumbnail, dan 1-Klik Publish (Fase 5)."""
 import os
+import tempfile
 
 import bpy
 from bpy.props import EnumProperty
@@ -7,6 +8,39 @@ from bpy.props import EnumProperty
 from .. import preferences
 from ..utils import dlc_client, manifest, naming
 from . import common
+
+
+def render_auto_thumbnail(context, out_png, width=256, height=256, transparent=True):
+    """Render cepat thumbnail PNG 256x256 dari kamera aktif agar kartu DLC di game punya gambar."""
+    scene = context.scene
+    if scene.camera is None:
+        return None
+    prev_x, prev_y = scene.render.resolution_x, scene.render.resolution_y
+    prev_pct = scene.render.resolution_percentage
+    prev_fmt = scene.render.image_settings.file_format
+    prev_cmode = scene.render.image_settings.color_mode
+    prev_path = scene.render.filepath
+    prev_trans = scene.render.film_transparent
+    try:
+        scene.render.resolution_x = width
+        scene.render.resolution_y = height
+        scene.render.resolution_percentage = 100
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.image_settings.color_mode = "RGBA" if transparent else "RGB"
+        scene.render.film_transparent = bool(transparent)
+        scene.render.filepath = out_png
+        bpy.ops.render.render(write_still=True)
+        return out_png if os.path.isfile(out_png) else None
+    except Exception:
+        return None
+    finally:
+        scene.render.resolution_x = prev_x
+        scene.render.resolution_y = prev_y
+        scene.render.resolution_percentage = prev_pct
+        scene.render.image_settings.file_format = prev_fmt
+        scene.render.image_settings.color_mode = prev_cmode
+        scene.render.film_transparent = prev_trans
+        scene.render.filepath = prev_path
 
 
 def _resolve_asset_file(context):
@@ -105,7 +139,7 @@ class LUDO3D_OT_build_dlc_package(bpy.types.Operator):
 class LUDO3D_OT_publish_via_studio(bpy.types.Operator):
     bl_idname = "ludo3d.publish_via_studio"
     bl_label = "Publish 1-Klik via Web Studio"
-    bl_description = "Upload aset langsung ke 3D Ludo Studio (Next.js) -> otomatis push GitHub & live ke game!"
+    bl_description = "Auto-render thumbnail PNG + upload aset ke 3D Ludo Studio -> otomatis push GitHub & live ke game!"
 
     def execute(self, context):
         s = context.scene.ludo3d
@@ -132,25 +166,38 @@ class LUDO3D_OT_publish_via_studio(bpy.types.Operator):
             "active": "true",
         }
 
-        try:
-            res = dlc_client.publish_via_studio_api(studio_url, studio_pin, s.dlc_kind, meta, fpath)
-        except Exception as exc:
-            common.store_report(context, [("FAIL", str(exc))])
-            self.report({"ERROR"}, str(exc))
-            return {"CANCELLED"}
+        with tempfile.TemporaryDirectory() as td:
+            thumb_png = render_auto_thumbnail(
+                context,
+                os.path.join(td, pkg_id + ".png"),
+                width=256,
+                height=256,
+                transparent=(s.dlc_kind == "pawn"),
+            )
+            try:
+                res = dlc_client.publish_via_studio_api(
+                    studio_url, studio_pin, s.dlc_kind, meta, fpath, thumb_path=thumb_png
+                )
+            except Exception as exc:
+                common.store_report(context, [("FAIL", str(exc))])
+                self.report({"ERROR"}, str(exc))
+                return {"CANCELLED"}
 
-        common.store_report(context, [
+        rep = [
             ("OK", "LIVE di Game! %s v%s (%s KB)" % (res.get("id", pkg_id), res.get("version", s.dlc_version), res.get("size_kb", "?"))),
             ("INFO", "URL: " + str(res.get("url", ""))),
-        ])
-        self.report({"INFO"}, "DLC %s v%s berhasil dipublikasikan ke game!" % (pkg_id, res.get("version", s.dlc_version)))
+        ]
+        if res.get("thumb_url"):
+            rep.append(("OK", "Thumbnail otomatis terpasang!"))
+        common.store_report(context, rep)
+        self.report({"INFO"}, "DLC %s v%s (+ thumbnail) berhasil dipublikasikan!" % (pkg_id, res.get("version", s.dlc_version)))
         return {"FINISHED"}
 
 
 class LUDO3D_OT_quick_export_publish(bpy.types.Operator):
     bl_idname = "ludo3d.quick_export_publish"
     bl_label = "Export & Publish ke DLC"
-    bl_description = "1-Klik: Export aset dari Blender -> cek versi otomatis -> langsung publish LIVE ke game!"
+    bl_description = "1-Klik: Export aset + auto-render thumbnail PNG -> cek versi -> langsung publish LIVE ke game!"
 
     kind: EnumProperty(
         name="Jenis",
@@ -173,7 +220,6 @@ class LUDO3D_OT_quick_export_publish(bpy.types.Operator):
         if "FINISHED" not in res_exp:
             return {"CANCELLED"}
 
-        # Naikkan versi otomatis dari katalog live sebelum publish
         pkgs, _ = dlc_client.fetch_live_catalog(preferences.resolve_api_base(context), game="ludo3d")
         if pkgs and s.dlc_id:
             next_ver, _ = dlc_client.next_version_for_id(pkgs, s.dlc_id)
