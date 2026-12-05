@@ -1,0 +1,96 @@
+name: Test in Blender & Release Addon ZIP
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BLENDER_VERSION: "4.2.3"
+
+jobs:
+  test-and-release:
+    name: Headless Test, Blender 4.2 Verify & Release ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cek sintaks Python & uji headless (tanpa Blender)
+        run: |
+          python3 -m compileall -q ludo3d_dlc_tools scripts
+          python3 scripts/test_utils.py
+          python3 scripts/smoke_test_addon.py
+
+      - name: Build ZIP Addon (Extension 4.2+ & Legacy)
+        id: build
+        run: |
+          python3 scripts/build_zip.py
+          python3 scripts/build_zip.py --legacy
+          VER=$(python3 -c 'import re; s=open("ludo3d_dlc_tools/blender_manifest.toml").read(); print(re.search(r"version\s*=\s*\"([^\"]+)\"", s).group(1))')
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "ext_zip=exports/ludo3d_dlc_tools_v${VER}.zip" >> "$GITHUB_OUTPUT"
+          echo "legacy_zip=exports/ludo3d_dlc_tools_v${VER}_legacy.zip" >> "$GITHUB_OUTPUT"
+          ls -lh exports/
+
+      - name: Cache Blender ${{ env.BLENDER_VERSION }} Linux
+        id: blender-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/blender-${{ env.BLENDER_VERSION }}
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64-v1
+
+      - name: Download Blender ${{ env.BLENDER_VERSION }} (Headless)
+        if: steps.blender-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 >/dev/null
+          mkdir -p /tmp/blender-${{ env.BLENDER_VERSION }}
+          curl -fSL -o /tmp/blender.tar.xz "https://download.blender.org/release/Blender4.2/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz"
+          tar -xf /tmp/blender.tar.xz -C /tmp/blender-${{ env.BLENDER_VERSION }} --strip-components=1
+          rm -f /tmp/blender.tar.xz
+
+      - name: Install sistem libs untuk Blender (jika cache hit)
+        if: steps.blender-cache.outputs.cache-hit == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 >/dev/null
+
+      - name: Uji Addon di Blender Asli (Install, Normalize, Export GLB/JSON & DLC ZIP)
+        run: |
+          /tmp/blender-${{ env.BLENDER_VERSION }}/blender --version
+          /tmp/blender-${{ env.BLENDER_VERSION }}/blender \
+            --background --factory-startup --python-exit-code 1 \
+            --python scripts/blender_ci_test.py -- "${{ steps.build.outputs.legacy_zip }}"
+
+      - name: Upload Artifact ZIP (Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ludo3d-dlc-tools-v${{ steps.build.outputs.version }}
+          path: |
+            ${{ steps.build.outputs.ext_zip }}
+            ${{ steps.build.outputs.legacy_zip }}
+
+      - name: Publish GitHub Release (ZIP Siap Install di Blender)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.build.outputs.version }}
+          name: Ludo3D DLC Tools v${{ steps.build.outputs.version }}
+          make_latest: true
+          body: |
+            Rilis resmi **Ludo3D DLC Tools v${{ steps.build.outputs.version }}** — sudah terverifikasi otomatis di **Blender ${{ env.BLENDER_VERSION }}** (install, normalisasi pion, export `.glb`, export papan `.json`, dan paket DLC `.zip`).
+
+            ### Cara Pasang di Blender
+            - **Blender 4.2+ (Extension):** unduh `ludo3d_dlc_tools_v${{ steps.build.outputs.version }}.zip` → *Edit > Preferences > Get Extensions / Add-ons > Install from Disk*.
+            - **Blender < 4.2 (Legacy):** unduh `ludo3d_dlc_tools_v${{ steps.build.outputs.version }}_legacy.zip` → *Edit > Preferences > Add-ons > Install*.
+          files: |
+            ${{ steps.build.outputs.ext_zip }}
+            ${{ steps.build.outputs.legacy_zip }}
