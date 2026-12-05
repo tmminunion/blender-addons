@@ -64,22 +64,22 @@ Legenda: `[x]` selesai · `[ ]` belum
 - [ ] Test end-to-end: model mentah → addon → DLC → game
 - [ ] Tag rilis `v0.1.0`
 
-## Fase 7 — Katalog Visual ala BlenderKit (v0.6.0)
+## Fase 7 — Katalog Visual ala BlenderKit (v0.7.0)
 Tujuan: aset pion & papan tampil sebagai grid thumbnail besar di tengah layar, bukan list teks di sidebar.
 
 ### 7A — Popup grid di tengah (cara 1, native)
-- [ ] `asset_catalog.py`: fungsi `thumb_url_for(item, kind)` — pion pakai `thumb_url` manifest (47/47 ada), papan pakai `assets/ludo/bg_<id>.jpg`, DLC tanpa gambar -> placeholder
-- [ ] `asset_catalog.py`: `download_thumb_cached()` lazy + cache di folder temp addon, gagal unduh tidak menggagalkan katalog
-- [ ] Muat thumbnail ke `bpy.utils.previews` (satu koleksi, dibersihkan saat `unregister`)
-- [ ] Properti baru: `lib_search` (filter nama/ID), enum item thumbnail untuk pion & papan
-- [ ] Operator `ludo3d.open_catalog` (`invoke_props_dialog`, lebar ~900px): tab Pion/Map, kolom cari, grid `template_icon_view` kartu besar
-- [ ] Klik kartu -> import pion (`import_catalog_pawn`) atau muat template papan (`import_catalog_board`)
-- [ ] Tombol **Buka Katalog** di `LUDO3D_PT_library`; list teks lama tetap sebagai cadangan
-- [ ] Badge sumber (core / DLC) dan rarity pada kartu
-- [ ] Naikkan versi ke 0.6.0 di `__init__.py` + `blender_manifest.toml`
-- [ ] `py_compile` + `scripts/smoke_test_addon.py` (update bpy palsu untuk `previews`) + `scripts/test_utils.py`
+- [x] `asset_catalog.py`: fungsi `board_thumb_rel()` + field `thumb` per item — pion pakai `thumb_url` manifest, papan pakai `assets/ludo/bg_<id>.jpg`, DLC tanpa gambar -> placeholder
+- [x] `asset_catalog.py`: `prefetch_thumbs()` di thread latar + cache `~/.cache/ludo3d_blender_assets`, gagal unduh tidak menggagalkan katalog
+- [x] Muat thumbnail ke `bpy.utils.previews` (satu koleksi, dibersihkan saat `unregister`)
+- [x] Properti baru: `lib_search`, `lib_page`, field `thumb` pada item katalog
+- [x] Operator `ludo3d.open_catalog` (`invoke_props_dialog`, lebar 980px): tab Pion/Map, kolom cari, grid 5x3 kartu (`grid_flow` + `template_icon`), paginasi
+- [x] Klik kartu -> import pion (`import_catalog_pawn`) atau muat template papan (`import_catalog_board`)
+- [x] Tombol **Buka Katalog** di `LUDO3D_PT_library`; list teks lama tetap sebagai cadangan
+- [x] Badge sumber (ikon core / DLC) dan rarity (di subtitle) pada kartu
+- [x] Naikkan versi ke 0.7.0 di `__init__.py` + `blender_manifest.toml`
+- [x] `py_compile` + `scripts/smoke_test_addon.py` (update bpy palsu untuk `previews`) + `scripts/test_utils.py`
 - [ ] **Uji di Blender asli** (popup tampil, thumbnail muncul, import jalan) — belum bisa dari Termux
-- [ ] Update `README.md` (cara pakai katalog visual) dan `exports/` zip baru lewat `build_zip.py`
+- [x] Update `README.md` dan zip baru `exports/ludo3d_dlc_tools_v0.7.0.zip` lewat `build_zip.py`
 
 ### 7B — Overlay modal ala BlenderKit asli (opsional, setelah 7A cocok)
 - [ ] Operator modal + `gpu`/`blf` menggambar panel grid langsung di viewport

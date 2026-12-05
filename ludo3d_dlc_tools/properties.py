@@ -40,6 +40,7 @@ class LUDO3D_PG_CatalogItem(bpy.types.PropertyGroup):
     source: StringProperty(name="Sumber", default="Built-in")
     url: StringProperty(name="URL", default="")
     subtitle: StringProperty(name="Info", default="")
+    thumb: StringProperty(name="Thumbnail URL", default="")
 
 
 class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
@@ -47,6 +48,8 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
     lib_tab: EnumProperty(name="Tab Katalog", items=_LIB_TAB_ITEMS, default="PAWNS")
     lib_pawn_index: IntProperty(name="Indeks Pion", default=0)
     lib_board_index: IntProperty(name="Indeks Papan", default=0)
+    lib_search: StringProperty(name="Cari", description="Filter nama / ID / sumber", default="")
+    lib_page: IntProperty(name="Halaman Katalog", default=0, min=0)
 
     # Fase 3: Pion
     pawn_id: StringProperty(name="ID Pion", description="a-z, 0-9, _ (mis. juara_cyber)", default="")

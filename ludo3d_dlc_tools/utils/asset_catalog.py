@@ -74,6 +74,7 @@ def fetch_catalog(studio_url="https://3d-ludo-studio.vercel.app", api_base="http
                 "source": "CORE",
                 "url": _resolve_asset_url(p.get("glb_url") or ("assets/pawns/%s.glb" % pid), studio_url),
                 "subtitle": sub,
+                "thumb": _resolve_asset_url(p.get("thumb_url") or p.get("thumb_rel"), studio_url),
             })
 
         for d in manifest.get("dlc") or []:
@@ -90,6 +91,7 @@ def fetch_catalog(studio_url="https://3d-ludo-studio.vercel.app", api_base="http
                 "source": "CORE",
                 "url": _resolve_asset_url(src_file, studio_url),
                 "subtitle": "Papan Bawaan",
+                "thumb": _resolve_asset_url(d.get("thumb_url") or board_thumb_rel(bid), studio_url),
             })
 
     # 2) Ambil katalog DLC live dari thecuptip.nufat.id
@@ -111,6 +113,7 @@ def fetch_catalog(studio_url="https://3d-ludo-studio.vercel.app", api_base="http
                     "source": "DLC",
                     "url": url,
                     "subtitle": "DLC %s • %s" % (ver, unlock),
+                    "thumb": _live_thumb(pkg),
                 })
             elif kind == "ludo" and pid not in seen_boards:
                 seen_boards.add(pid)
@@ -120,6 +123,7 @@ def fetch_catalog(studio_url="https://3d-ludo-studio.vercel.app", api_base="http
                     "source": "DLC",
                     "url": url,
                     "subtitle": "DLC %s • %s" % (ver, unlock),
+                    "thumb": _live_thumb(pkg),
                 })
     except Exception as exc:
         errors.append("live dlc: %s" % exc)
@@ -147,3 +151,66 @@ def download_cached(url, filename, cache_dir=None, force=False, timeout=45):
     with open(dest, "wb") as fh:
         fh.write(data)
     return dest
+
+
+def board_thumb_rel(board_id):
+    """Path relatif thumbnail papan bawaan (gambar latar kartu map di game)."""
+    return "assets/ludo/bg_%s.jpg" % board_id
+
+
+def _live_thumb(pkg):
+    """URL thumbnail paket DLC live (kosong bila server tidak menyediakannya)."""
+    for key in ("thumb_url", "thumb", "thumbnail", "thumbnail_url", "preview"):
+        v = str(pkg.get(key) or "").strip()
+        if v.startswith("http://") or v.startswith("https://"):
+            return v
+    return ""
+
+
+def matches_query(query, *fields):
+    """True bila semua kata di `query` ada di salah satu field (tanpa peduli huruf besar/kecil)."""
+    words = str(query or "").lower().split()
+    if not words:
+        return True
+    hay = " ".join(str(f or "") for f in fields).lower()
+    return all(w in hay for w in words)
+
+
+def paginate(total, page, per_page):
+    """Kembalikan (page_terkoreksi, jumlah_halaman, awal, akhir) untuk slice daftar."""
+    per_page = max(1, int(per_page))
+    pages = max(1, (int(total) + per_page - 1) // per_page)
+    page = min(max(0, int(page)), pages - 1)
+    start = page * per_page
+    return page, pages, start, min(start + per_page, int(total))
+
+
+def thumb_filename(item_id, url):
+    """Nama file cache thumbnail (ekstensi mengikuti URL, default .png)."""
+    ext = os.path.splitext(str(url).split("?", 1)[0])[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp"):
+        ext = ".png"
+    return "thumb_%s%s" % (item_id, ext)
+
+
+def cached_thumb_path(item_id, url, cache_dir=None):
+    """Path cache thumbnail bila sudah terunduh, selain itu None (tidak mengunduh)."""
+    if not url:
+        return None
+    h = hashlib.sha1(url.encode("utf-8")).hexdigest()[:8]
+    dest = os.path.join(cache_dir or default_cache_dir(), "%s_%s" % (h, thumb_filename(item_id, url)))
+    return dest if os.path.isfile(dest) and os.path.getsize(dest) > 16 else None
+
+
+def prefetch_thumbs(items, cache_dir=None, timeout=10):
+    """Unduh thumbnail yang belum ada. `items` = [(id, url)]. Gagal satu tidak menghentikan yang lain."""
+    ok = 0
+    for item_id, url in items:
+        if not url or cached_thumb_path(item_id, url, cache_dir):
+            continue
+        try:
+            download_cached(url, thumb_filename(item_id, url), cache_dir=cache_dir, timeout=timeout)
+            ok += 1
+        except Exception:
+            pass
+    return ok

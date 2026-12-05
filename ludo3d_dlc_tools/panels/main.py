@@ -72,6 +72,7 @@ class LUDO3D_PT_library(_Base, bpy.types.Panel):
             if (len(pawns) or len(boards))
             else "Muat Katalog Pion & Map"
         )
+        col.operator("ludo3d.open_catalog", text="Buka Katalog Visual", icon="ASSET_MANAGER")
         col.operator("ludo3d.refresh_library", text=btn_label, icon="FILE_REFRESH")
 
         col.separator()

@@ -32,8 +32,17 @@ def make_bpy():
     sys.modules["mathutils"] = mu
 
     reg = []
-    bpy.utils = types.SimpleNamespace(
-        register_class=reg.append, unregister_class=lambda c: reg.remove(c))
+    bpy.utils = types.ModuleType("bpy.utils")
+    bpy.utils.__path__ = []
+    bpy.utils.register_class = reg.append
+    bpy.utils.unregister_class = lambda c: reg.remove(c)
+    prev = types.ModuleType("bpy.utils.previews")
+    prev._live = []
+    prev.new = lambda: prev._live.append(object()) or prev._live[-1]
+    prev.remove = lambda c: prev._live.remove(c)
+    bpy.utils.previews = prev
+    sys.modules["bpy.utils"] = bpy.utils
+    sys.modules["bpy.utils.previews"] = prev
     bpy.path = types.SimpleNamespace(abspath=lambda p: os.path.expanduser(p))
     bpy.context = types.SimpleNamespace(preferences=types.SimpleNamespace(addons={}))
     bpy.app = types.SimpleNamespace(
@@ -63,6 +72,12 @@ def main():
         if not hasattr(bpy.types.Scene, attr):
             errs.append("Scene.%s tidak terpasang" % attr)
 
+    if len(bpy.utils.previews._live) != 1:
+        errs.append("previews collection tidak dibuat saat register")
+    for need in ("ludo3d.open_catalog", "ludo3d.catalog_pick", "ludo3d.catalog_page"):
+        if need not in {getattr(c, "bl_idname", None) for c in mod._CLASSES}:
+            errs.append("operator %s belum terdaftar" % need)
+
     ids = {getattr(c, "bl_idname", None) for c in mod._CLASSES}
     for c in mod._CLASSES:
         bid = getattr(c, "bl_idname", None)
@@ -82,6 +97,8 @@ def main():
     mod.unregister()
     if bpy._reg:
         errs.append("unregister: %d kelas tersisa" % len(bpy._reg))
+    if bpy.utils.previews._live:
+        errs.append("previews collection tidak dibersihkan saat unregister")
     for attr in ("ludo3d", "ludo3d_pawns", "ludo3d_boards"):
         if hasattr(bpy.types.Scene, attr):
             errs.append("Scene.%s tidak terhapus" % attr)

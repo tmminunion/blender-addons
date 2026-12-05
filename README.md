@@ -11,6 +11,11 @@ python3 scripts/build_zip.py --legacy   # versi add-on lama (Blender < 4.2)
 Blender: Edit > Preferences > Add-ons > panah kanan atas > Install from Disk > pilih zip.
 Panel: 3D Viewport > tekan `N` > tab **Ludo3D**. Atur path project di preferences addon.
 
+## Katalog visual (v0.7.0)
+Panel **Ludo3D > Katalog Pion & Map** > **Buka Katalog Visual**: popup grid thumbnail 5 kolom (tab Pion / Map, kolom cari, paginasi).
+Klik kartu untuk import pion atau memuat template papan 1:1. Thumbnail diunduh di thread latar ke `~/.cache/ludo3d_blender_assets`;
+kartu tanpa gambar menampilkan placeholder. List teks lama di panel tetap ada sebagai cadangan.
+
 ## Tes di Termux (tanpa Blender)
 ```
 python3 scripts/validate_glb.py ~/3d-ludo/assets/pawns --quiet

@@ -131,8 +131,6 @@ try:
 except ImportError:
     print("[INFO] numpy tidak ada, uji matriks dilewati")
 
-print("\n%s" % ("SEMUA LOLOS" if not fails else "GAGAL: %d" % len(fails)))
-sys.exit(1 if fails else 0)
 
 
 
@@ -171,3 +169,37 @@ def test_ludo_board_and_dlc_client():
     print("[ OK ] ludo_board & dlc_client (RGB<->Hex, validasi, next_version, multipart, zip)")
 
 test_ludo_board_and_dlc_client()
+
+
+def test_catalog_visual():
+    import asset_catalog as ac
+
+    assert ac.board_thumb_rel("sky_island") == "assets/ludo/bg_sky_island.jpg"
+    assert ac.matches_query("", "x") and ac.matches_query("ninja hijau", "Ninja Ludo", "ninja_hijau", "CORE")
+    assert not ac.matches_query("naga", "Ninja Ludo", "ninja_hijau", "CORE")
+    assert ac.matches_query("dlc", "A", "a", "DLC")
+    assert ac.paginate(47, 0, 15) == (0, 4, 0, 15)
+    assert ac.paginate(47, 3, 15) == (3, 4, 45, 47)
+    assert ac.paginate(47, 99, 15) == (3, 4, 45, 47)
+    assert ac.paginate(0, 5, 15) == (0, 1, 0, 0)
+    assert ac.thumb_filename("x", "https://a/b/av_04.png?v=1") == "thumb_x.png"
+    assert ac.thumb_filename("x", "https://a/b/bg.jpg") == "thumb_x.jpg"
+    assert ac.thumb_filename("x", "https://a/b/noext") == "thumb_x.png"
+    assert ac._live_thumb({"thumb_url": "https://a/t.png"}) == "https://a/t.png"
+    assert ac._live_thumb({"thumb": "relatif.png"}) == ""
+    with tempfile.TemporaryDirectory() as td:
+        assert ac.cached_thumb_path("x", "https://a/t.png", td) is None
+        assert ac.prefetch_thumbs([("x", "")], td) == 0  # URL kosong dilewati
+        url = "https://a/t.png"
+        h = __import__("hashlib").sha1(url.encode()).hexdigest()[:8]
+        fp = os.path.join(td, "%s_thumb_x.png" % h)
+        with open(fp, "wb") as fh:
+            fh.write(b"\x89PNG" + b"0" * 40)
+        assert ac.cached_thumb_path("x", url, td) == fp
+        assert ac.prefetch_thumbs([("x", url)], td) == 0  # sudah ada di cache
+    print("[ OK ] katalog visual (filter, paginasi, nama & cache thumbnail)")
+
+test_catalog_visual()
+
+print("\n%s" % ("SEMUA LOLOS" if not fails else "GAGAL: %d" % len(fails)))
+sys.exit(1 if fails else 0)

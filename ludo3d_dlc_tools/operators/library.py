@@ -2,9 +2,9 @@
 import json
 
 import bpy
-from bpy.props import StringProperty
+from bpy.props import IntProperty, StringProperty
 
-from .. import preferences
+from .. import preferences, previews
 from ..utils import asset_catalog, board_preview_3d, ludo_board, naming
 from . import common
 
@@ -36,6 +36,7 @@ class LUDO3D_OT_refresh_library(bpy.types.Operator):
             it.source = p["source"]
             it.url = p["url"]
             it.subtitle = p["subtitle"]
+            it.thumb = p.get("thumb", "")
 
         for b in cat["boards"]:
             it = boards_col.add()
@@ -44,7 +45,10 @@ class LUDO3D_OT_refresh_library(bpy.types.Operator):
             it.source = b["source"]
             it.url = b["url"]
             it.subtitle = b["subtitle"]
+            it.thumb = b.get("thumb", "")
 
+        previews.start_prefetch(context)
+        context.scene.ludo3d.lib_page = 0
         context.scene.ludo3d.lib_pawn_index = 0
         context.scene.ludo3d.lib_board_index = 0
 
@@ -200,9 +204,125 @@ class LUDO3D_OT_save_as_new_id(bpy.types.Operator):
         return {"FINISHED"}
 
 
+CARDS_PER_PAGE = 15  # 5 kolom x 3 baris
+CARD_COLUMNS = 5
+
+
+def _find_index(collection, item_id):
+    for i, it in enumerate(collection):
+        if it.item_id == item_id:
+            return i
+    return -1
+
+
+class LUDO3D_OT_open_catalog(bpy.types.Operator):
+    bl_idname = "ludo3d.open_catalog"
+    bl_label = "Katalog Pion & Map"
+    bl_description = "Buka katalog visual: grid thumbnail pion & papan di tengah layar (klik kartu untuk import)"
+
+    def invoke(self, context, event):
+        if not len(context.scene.ludo3d_pawns) and not len(context.scene.ludo3d_boards):
+            bpy.ops.ludo3d.refresh_library()
+        else:
+            previews.start_prefetch(context)
+        return context.window_manager.invoke_props_dialog(self, width=980)
+
+    def draw(self, context):
+        s = context.scene.ludo3d
+        is_pawn = s.lib_tab == "PAWNS"
+        kind = "PAWN" if is_pawn else "BOARD"
+        col_items = context.scene.ludo3d_pawns if is_pawn else context.scene.ludo3d_boards
+        layout = self.layout
+
+        top = layout.row(align=True)
+        top.prop(s, "lib_tab", expand=True)
+        top.prop(s, "lib_search", text="", icon="VIEWZOOM")
+
+        shown = [it for it in col_items if asset_catalog.matches_query(s.lib_search, it.name, it.item_id, it.source)]
+        page, pages, start, end = asset_catalog.paginate(len(shown), s.lib_page, CARDS_PER_PAGE)
+        if page != s.lib_page:
+            s.lib_page = page
+
+        if not shown:
+            box = layout.box()
+            box.label(text="Tidak ada aset yang cocok." if len(col_items) else "Katalog kosong — klik Muat Katalog di panel.", icon="INFO")
+        else:
+            grid = layout.grid_flow(row_major=True, columns=CARD_COLUMNS, even_columns=True, even_rows=False, align=False)
+            for it in shown[start:end]:
+                card = grid.box().column(align=True)
+                ic = previews.icon_id(kind, it)
+                if ic:
+                    card.template_icon(icon_value=ic, scale=6.0)
+                else:
+                    card.template_icon(icon_value=0, scale=6.0)
+                    card.label(text="(memuat gambar...)" if previews.is_prefetching() else "(tanpa gambar)")
+                card.label(text=it.name or it.item_id)
+                is_dlc = (it.source or "").lower().startswith("dlc")
+                card.label(text=it.subtitle or it.source, icon="WORLD" if is_dlc else "ASSET_MANAGER")
+                op = card.operator("ludo3d.catalog_pick", text="Import" if is_pawn else "Muat Papan", icon="IMPORT")
+                op.kind = kind
+                op.item_id = it.item_id
+
+        nav = layout.row(align=True)
+        left = nav.row(align=True)
+        left.enabled = page > 0
+        left.operator("ludo3d.catalog_page", text="", icon="TRIA_LEFT").step = -1
+        nav.label(text="Halaman %d / %d  ·  %d aset" % (page + 1, pages, len(shown)))
+        right = nav.row(align=True)
+        right.enabled = page < pages - 1
+        right.operator("ludo3d.catalog_page", text="", icon="TRIA_RIGHT").step = 1
+
+    def execute(self, context):
+        return {"FINISHED"}
+
+
+class LUDO3D_OT_catalog_page(bpy.types.Operator):
+    bl_idname = "ludo3d.catalog_page"
+    bl_label = "Halaman Katalog"
+    bl_options = {"INTERNAL"}
+
+    step: IntProperty(default=1)
+
+    def execute(self, context):
+        s = context.scene.ludo3d
+        s.lib_page = max(0, s.lib_page + self.step)
+        return {"FINISHED"}
+
+
+class LUDO3D_OT_catalog_pick(bpy.types.Operator):
+    bl_idname = "ludo3d.catalog_pick"
+    bl_label = "Import dari Katalog"
+    bl_description = "Import pion / muat template papan yang dipilih dari kartu katalog"
+    bl_options = {"INTERNAL"}
+
+    kind: StringProperty(default="PAWN")
+    item_id: StringProperty(default="")
+
+    def execute(self, context):
+        s = context.scene.ludo3d
+        if self.kind == "BOARD":
+            idx = _find_index(context.scene.ludo3d_boards, self.item_id)
+            if idx < 0:
+                self.report({"ERROR"}, "Papan '%s' tidak ada di katalog." % self.item_id)
+                return {"CANCELLED"}
+            s.lib_tab = "BOARDS"
+            s.lib_board_index = idx
+            return bpy.ops.ludo3d.import_catalog_board()
+        idx = _find_index(context.scene.ludo3d_pawns, self.item_id)
+        if idx < 0:
+            self.report({"ERROR"}, "Pion '%s' tidak ada di katalog." % self.item_id)
+            return {"CANCELLED"}
+        s.lib_tab = "PAWNS"
+        s.lib_pawn_index = idx
+        return bpy.ops.ludo3d.import_catalog_pawn()
+
+
 CLASSES = (
     LUDO3D_OT_refresh_library,
     LUDO3D_OT_import_catalog_pawn,
     LUDO3D_OT_import_catalog_board,
     LUDO3D_OT_save_as_new_id,
+    LUDO3D_OT_open_catalog,
+    LUDO3D_OT_catalog_page,
+    LUDO3D_OT_catalog_pick,
 )

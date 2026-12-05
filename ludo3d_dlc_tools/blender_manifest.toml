@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "ludo3d_dlc_tools"
-version = "0.6.2"
+version = "0.7.0"
 name = "Ludo3D DLC Tools"
 tagline = "Katalog pion & map Ludo 3D, sinkronisasi Studio, publish DLC"
 maintainer = "nufat"

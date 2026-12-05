@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Ludo3D DLC Tools",
     "author": "nufat",
-    "version": (0, 6, 2),
+    "version": (0, 7, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar (N) > Ludo3D",
     "description": "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, Auto-Thumbnail PNG, 1-klik publish DLC & MCP",
@@ -10,7 +10,7 @@ bl_info = {
 
 import bpy
 
-from . import mcp_server, preferences, properties
+from . import mcp_server, preferences, previews, properties
 from .operators import dlc as op_dlc
 from .operators import library as op_library
 from .operators import map as op_map
@@ -47,6 +47,7 @@ _CLASSES = (
 def register():
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
+    previews.register()
     bpy.types.Scene.ludo3d = bpy.props.PointerProperty(type=properties.LUDO3D_PG_Settings)
     bpy.types.Scene.ludo3d_pawns = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
     bpy.types.Scene.ludo3d_boards = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
@@ -56,6 +57,7 @@ def register():
 
 def unregister():
     mcp_server.RUNTIME.stop()
+    previews.unregister()
     del bpy.types.Scene.ludo3d_studio_prefabs
     del bpy.types.Scene.ludo3d_studio_pawns
     del bpy.types.Scene.ludo3d_boards
