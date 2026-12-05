@@ -100,3 +100,15 @@ jobs:
           gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt \
             --repo "$REPO" --verify-tag --generate-notes --title "Ludo3D DLC Tools $TAG" \
             --notes "Pasang: Blender 4.2+ > Edit > Preferences > Get Extensions > panah kanan atas > Install from Disk > pilih zip. Verifikasi: sha256sum -c SHA256SUMS.txt"
+      - name: Bersihkan rilis lama (sisakan hanya rilis terbaru)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "$REPO" --limit 1000 --json tagName --jq '.[].tagName' | while read -r tag; do
+            [ -n "$tag" ] && [ "$tag" != "$TAG" ] || continue
+            echo "Hapus rilis lama: $tag"
+            gh release delete "$tag" --repo "$REPO" --yes --cleanup-tag
+          done

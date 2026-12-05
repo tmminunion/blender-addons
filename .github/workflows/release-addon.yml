@@ -101,3 +101,18 @@ jobs:
           files: |
             ${{ steps.build.outputs.ext_zip }}
             ${{ steps.build.outputs.legacy_zip }}
+
+      - name: Bersihkan rilis lama (sisakan hanya rilis terbaru)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP_TAG: v${{ steps.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release view "$KEEP_TAG" --repo "$REPO" >/dev/null \
+            || { echo "::error::Rilis $KEEP_TAG tidak ditemukan, pembersihan dibatalkan"; exit 1; }
+          gh release list --repo "$REPO" --limit 1000 --json tagName --jq '.[].tagName' | while read -r tag; do
+            [ -n "$tag" ] && [ "$tag" != "$KEEP_TAG" ] || continue
+            echo "Hapus rilis lama: $tag"
+            gh release delete "$tag" --repo "$REPO" --yes --cleanup-tag
+          done
