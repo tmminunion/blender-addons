@@ -181,7 +181,7 @@ def main():
 
         # Uji Master Template Dadu 3D & Export Dadu JSON
         bpy.ops.ludo3d.create_dice_template()
-        assert bpy.data.objects.get("LudoDice_Body"), "LudoDice_Body tidak dibuat"
+        assert bpy.data.objects.get("LudoDice_Master"), "LudoDice_Master tidak dibuat"
         assert bpy.data.materials.get("LudoDice_BodyMat"), "LudoDice_BodyMat tidak dibuat"
         props.dice_id = "ci_test_dadu"
         props.dice_title = "CI Test Dadu"
