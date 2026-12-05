@@ -1,18 +1,19 @@
 bl_info = {
     "name": "Ludo3D DLC Tools",
     "author": "nufat",
-    "version": (0, 2, 0),
+    "version": (0, 3, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar (N) > Ludo3D",
-    "description": "Siapkan pion/karakter (GLB), papan 3D Ludo (JSON), dan 1-klik publish DLC ke game 3D Ludo",
+    "description": "Siapkan pion (GLB), papan 3D Ludo (JSON), 1-klik publish DLC, dan HTTP MCP Server (Cloudflare Tunnel)",
     "category": "Import-Export",
 }
 
 import bpy
 
-from . import preferences, properties
+from . import mcp_server, preferences, properties
 from .operators import dlc as op_dlc
 from .operators import map as op_map
+from .operators import mcp as op_mcp
 from .operators import pawn as op_pawn
 from .operators import project as op_project
 from .panels import main as panels_main
@@ -25,7 +26,9 @@ _CLASSES = (
     *op_pawn.CLASSES,
     *op_map.CLASSES,
     *op_dlc.CLASSES,
+    *op_mcp.CLASSES,
     panels_main.LUDO3D_PT_main,
+    panels_main.LUDO3D_PT_mcp,
     panels_main.LUDO3D_PT_pawn,
     panels_main.LUDO3D_PT_map,
     panels_main.LUDO3D_PT_dlc,
@@ -40,6 +43,7 @@ def register():
 
 
 def unregister():
+    mcp_server.RUNTIME.stop()
     del bpy.types.Scene.ludo3d
     for cls in reversed(_CLASSES):
         bpy.utils.unregister_class(cls)

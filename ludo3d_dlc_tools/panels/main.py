@@ -2,7 +2,7 @@ import os
 
 import bpy
 
-from .. import preferences
+from .. import mcp_server, preferences
 from ..operators.common import LEVEL_ICON
 
 
@@ -32,6 +32,33 @@ class LUDO3D_PT_main(_Base, bpy.types.Panel):
         ok = os.path.isfile(os.path.join(root, "project.godot"))
         col.label(text="Project: " + (os.path.basename(root) or root), icon="CHECKMARK" if ok else "ERROR")
         col.label(text="Studio: " + preferences.resolve_studio_url(context).replace("https://", ""), icon="URL")
+        mcp_on = mcp_server.RUNTIME.is_running()
+        col.label(
+            text=("MCP: AKTIF (:%d)" % mcp_server.RUNTIME.port) if mcp_on else "MCP: Mati",
+            icon="CHECKMARK" if mcp_on else "RADIOBUT_OFF",
+        )
+
+
+class LUDO3D_PT_mcp(_Base, bpy.types.Panel):
+    bl_label = "MCP Bridge (Cloudflare)"
+    bl_idname = "LUDO3D_PT_mcp"
+    bl_parent_id = "LUDO3D_PT_main"
+
+    def draw(self, context):
+        col = self.layout.column(align=True)
+        running = mcp_server.RUNTIME.is_running()
+        port = preferences.resolve_mcp_port(context)
+        if running:
+            col.label(text="Aktif di http://127.0.0.1:%d" % mcp_server.RUNTIME.port, icon="CHECKMARK")
+            col.operator("ludo3d.mcp_stop", icon="PAUSE")
+        else:
+            col.label(text="Arahkan Cloudflare Tunnel -> 127.0.0.1:%d" % port, icon="INFO")
+            col.operator("ludo3d.mcp_start", icon="PLAY")
+
+        col.separator()
+        row = col.row(align=True)
+        row.operator("ludo3d.mcp_gen_token", text="Token Baru", icon="KEYINGSET")
+        row.operator("ludo3d.mcp_copy_url", text="Salin URL", icon="COPYDOWN")
 
 
 class LUDO3D_PT_pawn(_Base, bpy.types.Panel):

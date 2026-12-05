@@ -2,16 +2,16 @@
 import os
 
 import bpy
-from bpy.props import StringProperty
+from bpy.props import IntProperty, StringProperty
 
 DEFAULT_API_BASE = "https://thecuptip.nufat.id"
 DEFAULT_STUDIO_URL = "https://3d-ludo-studio.vercel.app"
 ADMIN_KEY_ENV = "LUDO3D_ADMIN_KEY"
 STUDIO_PIN_ENV = "LUDO3D_STUDIO_PIN"
+MCP_TOKEN_ENV = "LUDO3D_MCP_TOKEN"
 
 
 class LUDO3D_AP_Preferences(bpy.types.AddonPreferences):
-    # __package__ benar baik sebagai addon biasa maupun Extension (bl_ext.*)
     bl_idname = __package__
 
     project_path: StringProperty(
@@ -49,11 +49,32 @@ class LUDO3D_AP_Preferences(bpy.types.AddonPreferences):
         subtype="PASSWORD",
         default="",
     )
+    mcp_port: IntProperty(
+        name="MCP Port Lokal",
+        description="Port HTTP MCP di 127.0.0.1 (arahkan Cloudflare Tunnel ke http://127.0.0.1:<port>)",
+        min=1024, max=65535, default=9876,
+    )
+    mcp_token: StringProperty(
+        name="MCP Secret Token",
+        description="Token autentikasi MCP (/t/<token>/mcp atau Authorization: Bearer <token>)",
+        subtype="PASSWORD",
+        default="",
+    )
+    mcp_public_base: StringProperty(
+        name="Domain Cloudflare Tunnel",
+        description="Opsional: domain publik Cloudflare Tunnel Anda (mis. https://blender-mcp.nufat.id)",
+        default="",
+    )
 
     def draw(self, context):
         col = self.layout.column()
         col.prop(self, "project_path")
         col.prop(self, "export_dir")
+        col.separator()
+        col.label(text="MCP Server (untuk Cloudflare Tunnel Desktop):", icon="NETWORK_DRIVE")
+        col.prop(self, "mcp_port")
+        col.prop(self, "mcp_token")
+        col.prop(self, "mcp_public_base")
         col.separator()
         col.label(text="1-Klik Publish via 3D Ludo Studio (Direkomendasikan):", icon="URL")
         col.prop(self, "studio_url")
@@ -66,8 +87,6 @@ class LUDO3D_AP_Preferences(bpy.types.AddonPreferences):
         col.prop(self, "admin_key")
         if os.environ.get(ADMIN_KEY_ENV):
             col.label(text="Admin key dari environment variable dipakai (prefs diabaikan).", icon="INFO")
-        else:
-            col.label(text="Kosongkan jika tidak upload. Jangan bagikan file userpref Anda.", icon="ERROR")
 
 
 def get_prefs(context=None):
@@ -77,7 +96,6 @@ def get_prefs(context=None):
 
 
 def resolve_admin_key(context=None):
-    """Env var menang atas prefs. Jangan pernah dicetak/di-log."""
     env = os.environ.get(ADMIN_KEY_ENV, "").strip()
     if env:
         return env
@@ -86,7 +104,6 @@ def resolve_admin_key(context=None):
 
 
 def resolve_studio_pin(context=None):
-    """Env var menang atas prefs. Jangan pernah dicetak/di-log."""
     env = os.environ.get(STUDIO_PIN_ENV, "").strip()
     if env:
         return env
@@ -104,6 +121,24 @@ def resolve_api_base(context=None):
     p = get_prefs(context)
     raw = (p.api_base or "").strip() if p else ""
     return raw or DEFAULT_API_BASE
+
+
+def resolve_mcp_port(context=None):
+    p = get_prefs(context)
+    return int(p.mcp_port) if p else 9876
+
+
+def resolve_mcp_token(context=None):
+    env = os.environ.get(MCP_TOKEN_ENV, "").strip()
+    if env:
+        return env
+    p = get_prefs(context)
+    return (p.mcp_token or "").strip() if p else ""
+
+
+def resolve_mcp_public_base(context=None):
+    p = get_prefs(context)
+    return (p.mcp_public_base or "").strip() if p else ""
 
 
 def project_dir(context=None):

@@ -29,6 +29,14 @@ def make_bpy():
         register_class=reg.append, unregister_class=lambda c: reg.remove(c))
     bpy.path = types.SimpleNamespace(abspath=lambda p: os.path.expanduser(p))
     bpy.context = types.SimpleNamespace(preferences=types.SimpleNamespace(addons={}))
+    bpy.app = types.SimpleNamespace(
+        version_string="4.2.0",
+        timers=types.SimpleNamespace(
+            is_registered=lambda f: False,
+            register=lambda *a, **k: None,
+            unregister=lambda f: None,
+        ),
+    )
     bpy._reg = reg
     return bpy
 

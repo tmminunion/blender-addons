@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
 id = "ludo3d_dlc_tools"
-version = "0.2.0"
+version = "0.3.0"
 name = "Ludo3D DLC Tools"
-tagline = "Siapkan pion, papan 3D Ludo, dan 1-klik publish DLC untuk game 3D Ludo"
+tagline = "Pion, papan 3D Ludo, 1-klik publish DLC & HTTP MCP Server bawaan (Cloudflare Tunnel)"
 maintainer = "nufat"
 type = "add-on"
 
@@ -12,4 +12,4 @@ license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]
 files = "Baca project 3d-ludo dan tulis hasil export (GLB/JSON/paket DLC)"
-network = "Ambil katalog DLC dan 1-klik publish paket ke 3D Ludo Studio / server DLC"
+network = "Menjalankan HTTP MCP Server lokal (127.0.0.1) & publish DLC ke 3D Ludo Studio / server DLC"
