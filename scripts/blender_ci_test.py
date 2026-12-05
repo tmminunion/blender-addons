@@ -186,7 +186,7 @@ def main():
         bpy.context.scene.ludo3d.dice_id = "ci_test_dadu"
         bpy.context.scene.ludo3d.dice_title = "CI Test Dadu"
         bpy.ops.ludo3d.export_dice()
-        dice_json = os.path.join(tmp_dir, "dice", "ci_test_dadu.json")
+        dice_json = os.path.join(tmpdir, "dice", "ci_test_dadu.json")
         assert os.path.isfile(dice_json) and os.path.getsize(dice_json) > 50, "Export dadu JSON gagal"
         print(f"[CI OK] Modul Dadu 3D: Master Template + export JSON sukses ({os.path.getsize(dice_json)} bytes)")
 
