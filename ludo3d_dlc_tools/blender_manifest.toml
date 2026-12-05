@@ -1,7 +1,7 @@
-schema_version = "0.6.0"
+schema_version = "1.0.0"
 
 id = "ludo3d_dlc_tools"
-version = "0.5.3"
+version = "0.6.1"
 name = "Ludo3D DLC Tools"
 tagline = "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, Auto-Thumbnail PNG, 1-klik publish DLC & MCP"
 maintainer = "nufat"
