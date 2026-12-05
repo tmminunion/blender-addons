@@ -279,7 +279,8 @@ def export_dice_from_scene(context, dice_id, dice_title="", show_pips=True):
     body_info = _read_bsdf_props(body_mat)
     pip_info = _read_bsdf_props(pip_mat)
 
-    out_dir = common.ensure_export_subdir(context, "dice")
+    out_dir = os.path.join(common.export_root(context), "dice")
+    os.makedirs(out_dir, exist_ok=True)
     title = (dice_title or "").strip() or did.replace("_", " ").title()
 
     # Jika memakai Image Texture pada BodyMat -> export gambar PNG langsung (kompatibel 100% LudoCatalog)
