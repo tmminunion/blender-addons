@@ -7,16 +7,18 @@ Legenda: `[x]` selesai · `[ ]` belum
 - [x] `git init` + `.gitignore`
 - [x] Tulis `PLAN.md` dan `TODO.md`
 - [ ] Tulis `README.md` (cara install addon + cara test headless)
-- [ ] Salin 2–3 sampel GLB dari `~/3d-ludo/assets/pawns` ke `samples/` untuk test
-- [ ] Salin 1 contoh map JSON dari `~/3d-ludo/maps` ke `samples/`
+- [x] Salin 3 sampel GLB dari `~/3d-ludo/assets/pawns` ke `samples/` untuk test
+- [x] Salin contoh map JSON (`island.json`, dari `~/crate-buddies/maps`; `3d-ludo` belum punya folder `maps/`)
 
 ## Fase 1 — Tool Headless (Termux, tanpa Blender)
-- [ ] `scripts/validate_glb.py` — cek tris, ukuran file, tinggi, pivot, nama material (`TeamPrimary/Accent/Glow`) pakai `trimesh`/`pygltflib`
-- [ ] `scripts/validate_map_json.py` — port aturan `MapLoader.validate` (12 kunci palet, tipe data)
-- [ ] `scripts/make_manifest.py` — hitung `sha256`, sanitasi ID (`[a-z0-9_]`), tulis entry manifest (`id, kind, version, url, thumb_url, sha256`)
-- [ ] `scripts/build_zip.sh` — zip `ludo3d_dlc_tools/` jadi `exports/ludo3d_dlc_tools_vX.Y.Z.zip`
-- [ ] `utils/` murni Python (tanpa `bpy`): `naming.py`, `hashing.py`, `manifest.py`, `glb_checks.py`
-- [ ] Test semua `utils/` di Termux dengan sampel
+- [x] `scripts/validate_glb.py` — cek tris, ukuran, tinggi (simulasi auto-fit game), pivot, material tim; parser GLB murni stdlib
+- [x] `scripts/validate_map_json.py` — port aturan `MapLoader.validate` (12 kunci palet, tipe data)
+- [x] `scripts/make_manifest.py` — hitung `sha256`, sanitasi ID (`[a-z0-9_]`), cek ekstensi vs kind, tulis entry manifest
+- [x] `scripts/build_zip.py` — zip addon ke `exports/` (pakai `zipfile`, Termux tidak punya `zip`)
+- [x] `utils/` murni Python (tanpa `bpy`): `naming.py`, `hashing.py`, `manifest.py`, `glb_checks.py`, `map_checks.py`
+- [x] Test semua `utils/` di Termux dengan sampel (35 pion bawaan: 0 FAIL; kasus rusak terdeteksi)
+- [ ] Validasi kind lain: `ludo` / `dice` / `flag` / `track` / `stadium` JSON (aturan di `DlcManager.gd`)
+- [ ] Cek hadap +Z otomatis (belum bisa dari bbox; butuh heuristik/preview)
 
 ## Fase 2 — Skeleton Addon
 - [ ] `__init__.py` dengan `bl_info` (Blender 4.2+), `register()` / `unregister()`

@@ -29,6 +29,11 @@ Membuat addon Blender agar aset game 3D Ludo bisa dibuat/diedit di Blender lalu 
 | Ukuran file | < 300 KB (bila memungkinkan) |
 | Material slot | `TeamPrimary`, `TeamAccent`, `TeamGlow` |
 
+**Perilaku runtime game (`PawnCatalog.gd`) — ini yang menentukan, bukan angka di atas:**
+- Pion DLC **diskalakan otomatis** ke tinggi ~1.40 (jejak maks 0.95, skala 0.5–1.3), jadi tinggi mentah 1.8 tidak wajib. Yang penting proporsi masuk jangkauan auto-fit dan pivot di kaki.
+- Warna tim diterapkan lewat **nama material** (tanpa huruf besar/kecil): `TeamPrimary` (warna utama), `TeamAccent`/`DeepRed`/`Emerald`/`LavaOrange`/`RoseMask` (lebih gelap), `TeamGlow`/`NeonCyan`/`NeonMagenta` (menyala), `IceBlue`/`Crystal` (pucat). Minimal satu slot harus ada, idealnya `TeamPrimary`.
+- File GLB harus berawalan magic `glTF`; sha256 di manifest dicek sebelum dipasang.
+
 ### 2.2 DLC kind yang dipakai `DlcManager.gd`
 | kind | Lokasi di device | Format |
 | :-- | :-- | :-- |
@@ -75,6 +80,7 @@ Kunci palet (`MapLoader.PALETTE_KEYS`): `g1, g2, sand, rock, high, bed, road, ro
 - **Export Pawn GLB:** export sesuai preset (Draco off, tanpa kamera/lampu, +Y up) ke `exports/pawns/<id>.glb`.
 
 ### Modul B — Map/Papan Tools
+> **Temuan:** map di game bukan GLB. Map adalah **JSON prosedural** (`MapLoader.gd`: arena, bases, terrain, lakes, hills, roads, palette, environment, props berisi `parts`), dibangun saat runtime. GLB hanya dipakai untuk pion/kosmetik. Jadi "edit map" di Blender = editor data JSON (palet, posisi base, danau/bukit, prop) dengan pratinjau di viewport, ditambah opsional export GLB untuk props/dekor. Folder `3d-ludo/maps/` belum ada; contoh JSON ada di `~/crate-buddies/maps/`.
 - **Import GLB Map** yang sudah ada dari `3d-ludo/assets` untuk diedit.
 - **Palette Editor:** edit 12 warna palet map, tulis ke JSON.
 - **Map JSON Export + Validate:** replikasi aturan `MapLoader.validate` agar error ketahuan sebelum masuk game.
@@ -111,7 +117,7 @@ Termux (edit kode addon)  →  zip addon  →  install di Blender PC
 | Fase | Isi | Hasil |
 | :-- | :-- | :-- |
 | 0 | Setup folder, repo git, dokumentasi standar | Folder siap (SELESAI) |
-| 1 | Tool headless Termux: validator GLB, manifest, sha256 | Bisa cek aset tanpa Blender |
+| 1 | Tool headless Termux: validator GLB, manifest, sha256 | Bisa cek aset tanpa Blender (SELESAI) |
 | 2 | Skeleton addon + preferences + panel kosong | Addon terpasang di Blender |
 | 3 | Modul A (pawn) | Pion siap-game dari model mentah |
 | 4 | Modul B (map) | Map JSON + GLB valid |

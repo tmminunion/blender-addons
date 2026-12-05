@@ -20,6 +20,18 @@ SIZE_WARN = 300 * 1024
 SIZE_FAIL = 5 * 1024 * 1024
 TEAM_MATERIALS = ("TeamPrimary", "TeamAccent", "TeamGlow")
 
+# Perilaku runtime game (PawnCatalog.gd): pion DLC diskalakan otomatis.
+FIT_TARGET_H = 1.40
+FIT_MAX_FOOTPRINT = 0.95
+FIT_MIN, FIT_MAX = 0.5, 1.3
+# Nama material (lowercase) yang diwarnai tim oleh apply_team_color_to_pawn
+TINT_PRIMARY = {"teamprimary", "team_primary"}
+TINT_ACCENT = {"teamaccent", "team_accent", "deepred", "deep_red", "rosemask", "rose_mask",
+               "emerald", "lavaorange", "lava_orange"}
+TINT_GLOW = {"teamglow", "team_glow", "neoncyan", "neon_cyan", "neonmagenta", "neon_magenta"}
+TINT_SOFT = {"iceblue", "ice_blue", "crystal"}
+TINT_ALL = TINT_PRIMARY | TINT_ACCENT | TINT_GLOW | TINT_SOFT
+
 OK, WARN, FAIL, INFO = "OK", "WARN", "FAIL", "INFO"
 
 
@@ -191,10 +203,21 @@ def check_pawn(path):
         res.append((WARN, "bounding box tidak tersedia (accessor tanpa min/max)"))
     else:
         h = info["height"]
-        if abs(h - TARGET_HEIGHT) > HEIGHT_TOL_WARN:
-            res.append((WARN, "tinggi %.2f (target %.1f ±%.2f)" % (h, TARGET_HEIGHT, HEIGHT_TOL_WARN)))
+        fp = max(info["bbox_max"][0] - info["bbox_min"][0], info["bbox_max"][2] - info["bbox_min"][2])
+        if h < 0.05 or fp < 0.05:
+            res.append((FAIL, "model nyaris kosong (tinggi %.3f, jejak %.3f)" % (h, fp)))
         else:
-            res.append((OK, "tinggi %.2f" % h))
+            sc = max(FIT_MIN, min(FIT_MAX, min(FIT_TARGET_H / h, FIT_MAX_FOOTPRINT / fp)))
+            final_h = h * sc
+            info["fit_scale"] = sc
+            info["final_height"] = final_h
+            if abs(final_h - FIT_TARGET_H) > 0.2 * FIT_TARGET_H:
+                res.append((WARN, "tinggi %.2f, jejak %.2f: game menskalakan x%.2f -> %.2f (target %.2f); di luar jangkauan auto-fit"
+                            % (h, fp, sc, final_h, FIT_TARGET_H)))
+            else:
+                res.append((OK, "tinggi %.2f, jejak %.2f -> auto-fit x%.2f jadi %.2f" % (h, fp, sc, final_h)))
+            if abs(h - TARGET_HEIGHT) > HEIGHT_TOL_WARN:
+                res.append((INFO, "tinggi mentah %.2f != standar postprocess %.1f (tidak masalah, game auto-fit)" % (h, TARGET_HEIGHT)))
         miny = info["bbox_min"][1]
         if abs(miny) > PIVOT_Y_TOL:
             res.append((WARN, "pivot bukan di kaki: dasar model di y=%.2f (harus 0)" % miny))
@@ -207,11 +230,18 @@ def check_pawn(path):
         else:
             res.append((OK, "model terpusat di pivot"))
 
-    missing = [m for m in TEAM_MATERIALS if m not in info["materials"]]
-    if missing:
-        res.append((WARN, "material tim tidak ada: %s (ada: %s)" % (", ".join(missing), ", ".join(info["materials"]) or "-")))
+    low = [m.strip().lower() for m in info["materials"]]
+    tint = [m for m in info["materials"] if m.strip().lower() in TINT_ALL]
+    if not tint:
+        res.append((WARN, "tidak ada material yang diwarnai tim (butuh salah satu: TeamPrimary/TeamAccent/TeamGlow); ada: %s"
+                    % (", ".join(info["materials"]) or "-")))
+    elif not any(m in TINT_PRIMARY for m in low):
+        res.append((WARN, "TeamPrimary tidak ada; diwarnai via: %s" % ", ".join(tint)))
     else:
-        res.append((OK, "material tim lengkap"))
+        extra = [m for m in TEAM_MATERIALS if m.lower() not in low]
+        res.append((OK, "material tim: %s" % ", ".join(tint)))
+        if extra:
+            res.append((INFO, "slot opsional tidak ada: %s" % ", ".join(extra)))
 
     if info["extensions_required"]:
         res.append((WARN, "extensionsRequired: %s (Godot bisa gagal memuat)" % ", ".join(info["extensions_required"])))
