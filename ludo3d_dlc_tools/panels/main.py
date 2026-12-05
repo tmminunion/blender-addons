@@ -104,7 +104,7 @@ class LUDO3D_PT_library(_Base, bpy.types.Panel):
                 if it.subtitle:
                     box.label(text=it.subtitle)
             row = col.row(align=True)
-            row.operator("ludo3d.import_catalog_board", text="Muat Template 3D", icon="IMPORT")
+            row.operator("ludo3d.import_catalog_board", text="Muat Template 1:1", icon="IMPORT")
             row.operator("ludo3d.save_as_new_id", text="Save As (ID Baru)", icon="DUPLICATE")
 
         _draw_report(self.layout, s.last_report)
@@ -117,11 +117,12 @@ class LUDO3D_PT_mcp(_Base, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        s = context.scene.ludo3d
         col = self.layout.column(align=True)
         running = mcp_server.RUNTIME.is_running()
         port = preferences.resolve_mcp_port(context)
         if running:
-            col.label(text="Aktif di http://127.0.0.1:%d" % mcp_server.RUNTIME.port, icon="CHECKMARK")
+            col.label(text="Aktif di 127.0.0.1:%d (+::1)" % mcp_server.RUNTIME.port, icon="CHECKMARK")
             col.operator("ludo3d.mcp_stop", icon="PAUSE")
         else:
             col.label(text="Arahkan Cloudflare Tunnel -> 127.0.0.1:%d" % port, icon="INFO")
@@ -131,6 +132,8 @@ class LUDO3D_PT_mcp(_Base, bpy.types.Panel):
         row = col.row(align=True)
         row.operator("ludo3d.mcp_gen_token", text="Token Baru", icon="KEYINGSET")
         row.operator("ludo3d.mcp_copy_url", text="Salin URL", icon="COPYDOWN")
+        col.operator("ludo3d.mcp_test", text="Test Koneksi Lokal & Tunnel", icon="URL")
+        _draw_report(self.layout, s.last_report)
 
 
 class LUDO3D_PT_pawn(_Base, bpy.types.Panel):

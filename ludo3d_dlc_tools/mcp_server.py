@@ -1,8 +1,8 @@
 """mcp_server.py — Streamable HTTP MCP Server langsung di dalam Blender.
 
-Dirancang agar tinggal di-tunnel lewat Cloudflare Tunnel desktop (`http://127.0.0.1:9876`)
-tanpa butuh proses bridge tambahan. Semua panggilan `bpy` dijalankan aman di main thread
-melalui `bpy.app.timers` + queue.
+Dirancang agar tinggal di-tunnel lewat Cloudflare Tunnel desktop (`http://127.0.0.1:9876`
+atau `http://localhost:9876` — otomatis mendengarkan IPv4 127.0.0.1 dan IPv6 ::1).
+Semua panggilan `bpy` dijalankan aman di main thread melalui `bpy.app.timers` + queue.
 """
 import base64
 import contextlib
@@ -10,6 +10,8 @@ import io
 import json
 import os
 import queue
+import secrets
+import socket
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,17 +23,27 @@ from .operators import common
 from .utils import dlc_client, mcp_protocol, naming
 
 
+class _ReusableHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+class _ReusableHTTPServerV6(_ReusableHTTPServer):
+    address_family = socket.AF_INET6
+
+
 class _BlenderMcpRuntime:
     def __init__(self):
-        self.httpd = None
-        self.thread = None
+        self.httpds = []
+        self.threads = []
         self.port = 9876
         self.token = ""
+        self.session_id = ""
         self.queue = queue.Queue()
         self.running = False
 
     def is_running(self):
-        return self.running and self.httpd is not None
+        return self.running and bool(self.httpds)
 
     def dispatch_on_main_thread(self, fn, timeout=60.0):
         """Antrekan eksekusi fn() ke main thread Blender (atau langsung jika headless test)."""
@@ -71,30 +83,44 @@ class _BlenderMcpRuntime:
             return False, "MCP Server sudah berjalan di port %d" % self.port
         self.port = int(port)
         self.token = str(token or "").strip()
+        self.session_id = secrets.token_hex(12)
 
         runtime = self
 
         class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
             def log_message(self, fmt, *args):
                 pass  # jangan banjiri console Blender
 
-            def _send(self, status, payload=None, ctype="application/json; charset=utf-8"):
+            def _send(self, status, payload=None, ctype="application/json; charset=utf-8", extra_headers=None):
                 raw = b"" if payload is None else (
                     payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 )
                 self.send_response(status)
-                self.send_header("Content-Type", ctype)
+                if raw or status == 200:
+                    self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(raw)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version")
+                self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+                if extra_headers:
+                    for hk, hv in extra_headers.items():
+                        self.send_header(hk, hv)
                 self.end_headers()
                 if raw:
                     self.wfile.write(raw)
 
             def do_OPTIONS(self):
                 self._send(204, None)
+
+            def do_DELETE(self):
+                if not mcp_protocol.check_auth(self.path, self.headers, runtime.token):
+                    self._send(401, {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Unauthorized"}})
+                    return
+                self._send(200, {"ok": True})
 
             def do_GET(self):
                 clean = self.path.split("?", 1)[0].rstrip("/")
@@ -106,6 +132,14 @@ class _BlenderMcpRuntime:
                         "blender": bpy.app.version_string,
                         "auth_required": bool(runtime.token),
                     })
+                    return
+                # Sesuai spesifikasi Streamable HTTP MCP 2025-03-26:
+                # Server yang tidak membuka SSE stream unsolicited via GET wajib balas 405 Method Not Allowed.
+                if clean == "/mcp" or clean.endswith("/mcp"):
+                    if not mcp_protocol.check_auth(self.path, self.headers, runtime.token):
+                        self._send(401, {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Unauthorized"}})
+                        return
+                    self._send(405, {"ok": False, "error": "Gunakan POST untuk MCP Streamable HTTP"}, extra_headers={"Allow": "POST, DELETE, OPTIONS"})
                     return
                 self._send(404, {"ok": False, "error": "Gunakan POST /mcp atau /t/<token>/mcp"})
 
@@ -126,28 +160,51 @@ class _BlenderMcpRuntime:
                     return runtime.dispatch_on_main_thread(lambda: _execute_blender_tool(name, args))
 
                 resp = mcp_protocol.handle_jsonrpc(req_obj, exec_tool)
+                hdrs = {"Mcp-Session-Id": runtime.session_id}
                 if resp is None:
-                    self._send(202, None)
-                else:
-                    self._send(200, resp)
+                    self._send(202, None, extra_headers=hdrs)
+                    return
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+                # Jika client HANYA menerima text/event-stream (tanpa application/json), bungkus dalam SSE frame
+                accept = str(self.headers.get("Accept") or "").lower()
+                if "text/event-stream" in accept and "application/json" not in accept and "*/*" not in accept:
+                    sse_body = ("event: message\ndata: " + json.dumps(resp, ensure_ascii=False) + "\n\n").encode("utf-8")
+                    self._send(200, sse_body, ctype="text/event-stream; charset=utf-8", extra_headers=hdrs)
+                else:
+                    self._send(200, resp, extra_headers=hdrs)
+
+        self.httpds = []
+        self.threads = []
+        # 1) Bind IPv4 127.0.0.1 (wajib)
+        srv4 = _ReusableHTTPServer(("127.0.0.1", self.port), Handler)
+        self.httpds.append(srv4)
+        # 2) Bind IPv6 ::1 (opsional — agar Cloudflare Tunnel ke `http://localhost:9876` di Windows juga langsung tembus!)
+        try:
+            srv6 = _ReusableHTTPServerV6(("::1", self.port), Handler)
+            self.httpds.append(srv6)
+        except OSError:
+            pass
+
         self.running = True
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True, name="Ludo3DMcpHTTP")
-        self.thread.start()
+        for i, srv in enumerate(self.httpds):
+            th = threading.Thread(target=srv.serve_forever, daemon=True, name="Ludo3DMcpHTTP_%d" % i)
+            th.start()
+            self.threads.append(th)
+
         if not bpy.app.timers.is_registered(self._poll_timer):
             bpy.app.timers.register(self._poll_timer, first_interval=0.05, persistent=True)
-        return True, "MCP Server aktif di http://127.0.0.1:%d" % self.port
+        return True, "MCP Server aktif di 127.0.0.1:%d (+IPv6)" % self.port if len(self.httpds) > 1 else "MCP Server aktif di http://127.0.0.1:%d" % self.port
 
     def stop(self):
         self.running = False
-        if self.httpd is not None:
+        for srv in self.httpds:
             try:
-                self.httpd.shutdown()
-                self.httpd.server_close()
+                srv.shutdown()
+                srv.server_close()
             except Exception:
                 pass
-            self.httpd = None
+        self.httpds = []
+        self.threads = []
         if bpy.app.timers.is_registered(self._poll_timer):
             try:
                 bpy.app.timers.unregister(self._poll_timer)

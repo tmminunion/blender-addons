@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Uji asap addon TANPA Blender: pakai bpy palsu (stub) untuk cek import, register/unregister,
-dan konvensi dasar (bl_idname, parent panel). Bukan pengganti uji di Blender asli.
+"""Uji asap addon TANPA Blender: pakai bpy/bmesh/mathutils palsu (stub) untuk cek import,
+register/unregister, dan konvensi dasar (bl_idname, parent panel).
 """
 import importlib
 import os
@@ -18,12 +18,19 @@ def make_bpy():
         Panel=mk("Panel"), Operator=mk("Operator"), AddonPreferences=mk("AddonPreferences"),
         PropertyGroup=mk("PropertyGroup"), UIList=mk("UIList"), Scene=mk("Scene"))
     prop = lambda **kw: ("prop", kw)
-    bpy.__path__ = []  # tandai sebagai paket agar `from bpy.props import ...` jalan
+    bpy.__path__ = []
     bpy.props = types.ModuleType("bpy.props")
     for n in ("StringProperty", "IntProperty", "BoolProperty", "EnumProperty",
               "FloatProperty", "FloatVectorProperty", "PointerProperty", "CollectionProperty"):
         setattr(bpy.props, n, prop)
     sys.modules["bpy.props"] = bpy.props
+    sys.modules["bmesh"] = types.ModuleType("bmesh")
+    mu = types.ModuleType("mathutils")
+    mu.Euler = mk("Euler")
+    mu.Matrix = mk("Matrix")
+    mu.Vector = mk("Vector")
+    sys.modules["mathutils"] = mu
+
     reg = []
     bpy.utils = types.SimpleNamespace(
         register_class=reg.append, unregister_class=lambda c: reg.remove(c))

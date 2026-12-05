@@ -14,12 +14,12 @@ try:
     from .utils.ludo_board import CENTER_STYLES, YARD_DECOS
 except ImportError:
     DLC_KINDS = ("pawn", "ludo", "map")
-    CENTER_STYLES = ("monumen", "candi", "menara", "kristal", "piramida", "kubah")
-    YARD_DECOS = ("taman", "pohon", "lampion", "batu", "kristal", "obor", "kosong")
+    CENTER_STYLES = ("blackhole", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "crown")
+    YARD_DECOS = ("none", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "royal_pillar", "neon_pylon")
 
 _KIND_ITEMS = [(k, k, "") for k in DLC_KINDS]
-_CENTER_ITEMS = [(k, k.title(), "") for k in CENTER_STYLES]
-_YARD_ITEMS = [(k, k.title(), "") for k in YARD_DECOS]
+_CENTER_ITEMS = [(k, k.replace("_", " ").title(), "") for k in CENTER_STYLES]
+_YARD_ITEMS = [(k, "Kosong" if k == "none" else k.replace("_", " ").title(), "") for k in YARD_DECOS]
 _LIB_TAB_ITEMS = [
     ("PAWNS", "Pion / Karakter", "Daftar pion .glb bawaan & DLC"),
     ("BOARDS", "Map / Papan", "Daftar papan 3D Ludo bawaan & DLC"),
@@ -43,7 +43,7 @@ class LUDO3D_PG_CatalogItem(bpy.types.PropertyGroup):
 
 
 class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
-    # Fase 6 (v0.4.0): Katalog Aset (BlenderKit-style)
+    # Fase 6 (v0.4.0+): Katalog Aset (BlenderKit-style)
     lib_tab: EnumProperty(name="Tab Katalog", items=_LIB_TAB_ITEMS, default="PAWNS")
     lib_pawn_index: IntProperty(name="Indeks Pion", default=0)
     lib_board_index: IntProperty(name="Indeks Papan", default=0)
@@ -62,21 +62,21 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
     # Fase 4: Map / Papan Ludo 3D (kind: "ludo")
     map_id: StringProperty(name="ID Papan", description="a-z, 0-9, _ (mis. pulau_senja)", default="papan_baru")
     map_title: StringProperty(name="Judul Papan", default="Papan Baru")
-    map_center_style: EnumProperty(name="Monumen Tengah", items=_CENTER_ITEMS, default="monumen")
-    map_yard_deco: EnumProperty(name="Dekor Markas", items=_YARD_ITEMS, default="taman")
+    map_center_style: EnumProperty(name="Monumen Tengah", items=_CENTER_ITEMS, default="blackhole")
+    map_yard_deco: EnumProperty(name="Dekor Markas", items=_YARD_ITEMS, default="none")
     map_yard_elevation: FloatProperty(name="Elevasi Markas", min=0.0, max=1.5, default=0.42, precision=2)
     map_home_step_rise: FloatProperty(name="Tinggi Tangga Home", min=0.0, max=0.5, default=0.14, precision=2)
-    map_frame_color: FloatVectorProperty(name="Frame", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.23, 0.20, 0.18))
-    map_trim_color: FloatVectorProperty(name="Trim Emas", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.96, 0.77, 0.26))
-    map_tile_color: FloatVectorProperty(name="Ubin Utama", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.93, 0.95, 0.96))
-    map_tile_alt_color: FloatVectorProperty(name="Ubin Alt", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.85, 0.88, 0.93))
-    map_center_color: FloatVectorProperty(name="Tengah", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.12, 0.16, 0.23))
-    map_sky_top: FloatVectorProperty(name="Langit Atas", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.11, 0.31, 0.85))
-    map_sky_horizon: FloatVectorProperty(name="Horizon", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.58, 0.77, 0.99))
-    map_team_0: FloatVectorProperty(name="Tim 1 (Merah)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.94, 0.27, 0.27))
-    map_team_1: FloatVectorProperty(name="Tim 2 (Hijau)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.13, 0.77, 0.37))
-    map_team_2: FloatVectorProperty(name="Tim 3 (Kuning)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.92, 0.70, 0.03))
-    map_team_3: FloatVectorProperty(name="Tim 4 (Biru)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.23, 0.51, 0.96))
+    map_frame_color: FloatVectorProperty(name="Frame", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.10, 0.16, 0.28))
+    map_trim_color: FloatVectorProperty(name="Trim Neon", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.16, 0.86, 1.0))
+    map_tile_color: FloatVectorProperty(name="Ubin Utama", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.93, 0.96, 1.0))
+    map_tile_alt_color: FloatVectorProperty(name="Ubin Alt", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.84, 0.89, 0.98))
+    map_center_color: FloatVectorProperty(name="Tengah", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.11, 0.20, 0.40))
+    map_sky_top: FloatVectorProperty(name="Langit Atas", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.23, 0.53, 0.91))
+    map_sky_horizon: FloatVectorProperty(name="Horizon", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.60, 0.84, 1.0))
+    map_team_0: FloatVectorProperty(name="Tim 1 (Merah)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.91, 0.29, 0.37))
+    map_team_1: FloatVectorProperty(name="Tim 2 (Biru)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.23, 0.56, 0.95))
+    map_team_2: FloatVectorProperty(name="Tim 3 (Hijau)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.20, 0.77, 0.44))
+    map_team_3: FloatVectorProperty(name="Tim 4 (Kuning)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.96, 0.77, 0.27))
 
     # Fase 5: Paket DLC & Publish
     dlc_kind: EnumProperty(name="Kind", items=_KIND_ITEMS, default="pawn")

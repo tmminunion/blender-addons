@@ -1,93 +1,23 @@
 """Operator Katalog Aset (mirip BlenderKit) — muat daftar pion & papan lalu import 1-klik ke viewport."""
 import json
-import os
 
 import bpy
 from bpy.props import StringProperty
 
 from .. import preferences
-from ..utils import asset_catalog, ludo_board, naming
+from ..utils import asset_catalog, board_preview_3d, ludo_board, naming
 from . import common
 
 
-def _make_mat(name, rgb):
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name=name)
-    mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = (rgb[0], rgb[1], rgb[2], 1.0)
-        bsdf.inputs["Roughness"].default_value = 0.78
-    return mat
-
-
 def build_board_3d_preview(context, data):
-    """Bangun template mesh 3D papan Ludo di koleksi 'LudoBoard_Preview' agar bisa dilihat & diedit di Blender."""
-    col_name = "LudoBoard_Preview"
-    old_col = bpy.data.collections.get(col_name)
-    if old_col:
-        for obj in list(old_col.objects):
-            bpy.data.objects.remove(obj, do_unlink=True)
-        bpy.data.collections.remove(old_col)
-
-    col = bpy.data.collections.new(col_name)
-    context.scene.collection.children.link(col)
-
-    b = data.get("board") or {}
-    frame_rgb = ludo_board.hex_to_rgb(b.get("frame_color"), (0.23, 0.20, 0.18))
-    trim_rgb = ludo_board.hex_to_rgb(b.get("trim_color"), (0.96, 0.77, 0.26))
-    tile_rgb = ludo_board.hex_to_rgb(b.get("tile_color"), (0.93, 0.95, 0.96))
-    center_rgb = ludo_board.hex_to_rgb(b.get("center_color"), (0.12, 0.16, 0.23))
-    tcols = b.get("team_colors") or ["#ef4444", "#22c55e", "#eab308", "#3b82f6"]
-    elev = float(b.get("yard_elevation") or 0.42)
-
-    m_frame = _make_mat("LudoBoard_Frame", frame_rgb)
-    m_trim = _make_mat("LudoBoard_Trim", trim_rgb)
-    m_tile = _make_mat("LudoBoard_Tile", tile_rgb)
-    m_center = _make_mat("LudoBoard_Center", center_rgb)
-
-    def add_box(name, loc, scale, mat):
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-        obj = context.active_object
-        obj.name = name
-        obj.scale = scale
-        obj.data.materials.append(mat)
-        for c in list(obj.users_collection):
-            c.objects.unlink(obj)
-        col.objects.link(obj)
-        return obj
-
-    # Alas utama papan (15x15 * 1.05 = 15.75)
-    add_box("Board_BaseFrame", (0.0, 0.0, -0.35), (16.4, 16.4, 0.7), m_frame)
-    add_box("Board_TrimRim", (0.0, 0.0, 0.02), (16.6, 16.6, 0.08), m_trim)
-    add_box("Board_TrackDeck", (0.0, 0.0, 0.06), (15.6, 15.6, 0.06), m_tile)
-    add_box("Board_CenterPad", (0.0, 0.0, 0.16), (3.1, 3.1, 0.22), m_center)
-
-    # 4 Markas (Yard) sesuai kuadran 3D Ludo
-    yard_offsets = [(-4.725, -4.725), (4.725, -4.725), (4.725, 4.725), (-4.725, 4.725)]
-    for idx, (yx, yy) in enumerate(yard_offsets):
-        rgb = ludo_board.hex_to_rgb(tcols[idx] if idx < len(tcols) else "#888888")
-        ymat = _make_mat("LudoBoard_Team_%d" % idx, rgb)
-        add_box("Board_Yard_%d" % idx, (yx, yy, elev * 0.5 + 0.05), (6.1, 6.1, max(0.15, elev)), ymat)
-
-    # Marker prop dari JSON
-    for i, pr in enumerate(data.get("props") or []):
-        ptype = str(pr.get("type") or "island")
-        pos = pr.get("pos") or [0, -1.5, 0]
-        scl = pr.get("scale") or [10.0, 1.0, 10.0]
-        # Godot (X, Y, Z) -> Blender (X, -Z, Y)
-        bpy.ops.object.empty_add(type="PLAIN_AXES", location=(float(pos[0]), -float(pos[2]), float(pos[1])))
-        emp = context.active_object
-        emp.name = "LudoProp_%s_%d" % (ptype, i + 1)
-        emp.scale = (float(scl[0]), float(scl[2]), float(scl[1]))
-        for c in list(emp.users_collection):
-            c.objects.unlink(emp)
-        col.objects.link(emp)
+    """Bangun replika 1:1 papan Ludo 3D di koleksi 'LudoBoard_Preview'."""
+    board_preview_3d.build_board_3d_preview(context, data)
 
 
 class LUDO3D_OT_refresh_library(bpy.types.Operator):
     bl_idname = "ludo3d.refresh_library"
     bl_label = "Muat Katalog Pion & Map"
-    bl_description = "Ambil daftar 36+ pion & papan 3D Ludo dari Web Studio & Server DLC"
+    bl_description = "Ambil daftar 40+ pion & 10+ papan 3D Ludo dari Web Studio & Server DLC"
 
     def execute(self, context):
         studio_url = preferences.resolve_studio_url(context)
@@ -166,8 +96,8 @@ class LUDO3D_OT_import_catalog_pawn(bpy.types.Operator):
 
 class LUDO3D_OT_import_catalog_board(bpy.types.Operator):
     bl_idname = "ludo3d.import_catalog_board"
-    bl_label = "Muat Template Papan 3D"
-    bl_description = "Unduh JSON papan terpilih, isi palet warna, dan tampilkan template 3D-nya di viewport"
+    bl_label = "Muat Template Papan 3D (1:1)"
+    bl_description = "Unduh JSON papan terpilih, isi palet warna, dan bangun replika 3D 1:1 di viewport"
 
     def execute(self, context):
         s = context.scene.ludo3d
@@ -189,10 +119,12 @@ class LUDO3D_OT_import_catalog_board(bpy.types.Operator):
         env = data.get("environment") or {}
         s.map_id = str(data.get("id") or item.item_id)
         s.map_title = str(data.get("title") or item.name)
-        if b.get("center_style") in ludo_board.CENTER_STYLES:
-            s.map_center_style = b["center_style"]
-        if b.get("yard_deco") in ludo_board.YARD_DECOS:
-            s.map_yard_deco = b["yard_deco"]
+        cs = str(b.get("center_style") or "").strip().lower()
+        if cs in ludo_board.CENTER_STYLES:
+            s.map_center_style = cs
+        yd = str(b.get("yard_deco") or "none").strip().lower() or "none"
+        if yd in ludo_board.YARD_DECOS:
+            s.map_yard_deco = yd
         if b.get("yard_elevation") is not None:
             s.map_yard_elevation = float(b["yard_elevation"])
         if b.get("home_step_rise") is not None:
@@ -219,10 +151,10 @@ class LUDO3D_OT_import_catalog_board(bpy.types.Operator):
         s.dlc_id = s.map_id
         s.dlc_title = s.map_title
         common.store_report(context, [
-            ("OK", "Template papan '%s' (%s) dimuat ke viewport!" % (s.map_title, item.source)),
+            ("OK", "Papan 1:1 '%s' (%s) dimuat ke viewport!" % (s.map_title, item.source)),
             ("INFO", "Ubah warna/prop lalu Save As ID baru atau Export Papan."),
         ])
-        self.report({"INFO"}, "Template papan '%s' dimuat!" % s.map_title)
+        self.report({"INFO"}, "Template papan 1:1 '%s' dimuat!" % s.map_title)
         return {"FINISHED"}
 
 

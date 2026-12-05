@@ -1,11 +1,14 @@
 """mcp_protocol.py — router MCP JSON-RPC 2.0 murni Python (tanpa bpy).
 
-Mendukung Streamable HTTP MCP (initialize, notifications/initialized, ping, tools/list, tools/call).
+Mendukung Streamable HTTP MCP (2025-03-26, 2025-06-18 & 2024-11-05):
+initialize, notifications/*, ping, tools/list, tools/call, resources/list, prompts/list.
 """
 import json
+from urllib.parse import parse_qs, urlsplit
 
-PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "ludo3d-blender-mcp", "version": "0.3.0"}
+DEFAULT_PROTOCOL_VERSION = "2025-03-26"
+SUPPORTED_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+SERVER_INFO = {"name": "ludo3d-blender-mcp", "version": "0.5.0"}
 
 TOOL_DEFINITIONS = [
     {
@@ -99,7 +102,7 @@ def _err(req_id, code, message):
 
 
 def check_auth(path, headers, expected_token):
-    """Validasi token via path `/t/<token>/mcp` atau header `Authorization: Bearer <token>`."""
+    """Validasi token via `/t/<token>/mcp`, header `Authorization: Bearer <token>`, atau `?token=<token>`."""
     tok = str(expected_token or "").strip()
     if not tok:
         return True  # Mode lokal tanpa token
@@ -111,15 +114,28 @@ def check_auth(path, headers, expected_token):
             break
     if auth_hdr.lower().startswith("bearer ") and auth_hdr[7:].strip() == tok:
         return True
-    # 2) Path /t/<token>/mcp
-    clean_path = str(path or "").split("?", 1)[0].rstrip("/")
-    if clean_path == "/t/" + tok + "/mcp":
+    # 2) Path /t/<token>/mcp (atau /t/<token>)
+    parts = urlsplit(str(path or ""))
+    clean_path = parts.path.rstrip("/")
+    if clean_path in ("/t/" + tok + "/mcp", "/t/" + tok):
+        return True
+    # 3) Query ?token=<token>
+    qs = parse_qs(parts.query)
+    if tok in qs.get("token", []):
         return True
     return False
 
 
 def handle_jsonrpc(req_obj, tool_executor):
-    """Proses satu pesan MCP JSON-RPC 2.0. Kembalikan dict respons atau None untuk notifikasi."""
+    """Proses pesan MCP JSON-RPC 2.0 (objek tunggal atau batch array). Kembalikan dict/list atau None."""
+    if isinstance(req_obj, list):
+        out = []
+        for item in req_obj:
+            r = handle_jsonrpc(item, tool_executor)
+            if r is not None:
+                out.append(r)
+        return out if out else None
+
     if not isinstance(req_obj, dict) or req_obj.get("jsonrpc") != "2.0":
         return _err(None, -32600, "Invalid Request: jsonrpc 2.0 diperlukan")
 
@@ -127,14 +143,18 @@ def handle_jsonrpc(req_obj, tool_executor):
     req_id = req_obj.get("id")
     params = req_obj.get("params") or {}
 
-    # Notifikasi (tanpa id)
+    # Notifikasi (tanpa id atau prefix notifications/)
+    if req_id is None and (not method or str(method).startswith("notifications/")):
+        return None
     if method and str(method).startswith("notifications/"):
         return None
 
     if method == "initialize":
+        req_ver = str(params.get("protocolVersion") or "").strip()
+        neg_ver = req_ver if req_ver in SUPPORTED_VERSIONS else DEFAULT_PROTOCOL_VERSION
         return _ok(req_id, {
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {"tools": {}},
+            "protocolVersion": neg_ver,
+            "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": SERVER_INFO,
         })
 
@@ -143,6 +163,15 @@ def handle_jsonrpc(req_obj, tool_executor):
 
     if method == "tools/list":
         return _ok(req_id, {"tools": TOOL_DEFINITIONS})
+
+    if method == "resources/list":
+        return _ok(req_id, {"resources": []})
+
+    if method == "resources/templates/list":
+        return _ok(req_id, {"resourceTemplates": []})
+
+    if method == "prompts/list":
+        return _ok(req_id, {"prompts": []})
 
     if method == "tools/call":
         name = params.get("name")

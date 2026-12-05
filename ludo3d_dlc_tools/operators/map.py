@@ -6,7 +6,7 @@ import bpy
 from bpy.props import EnumProperty
 
 from .. import preferences
-from ..utils import ludo_board, naming
+from ..utils import board_preview_3d, ludo_board, naming
 from . import common
 
 
@@ -39,13 +39,13 @@ def _collect_prop_markers(context):
 class LUDO3D_OT_load_ludo_board(bpy.types.Operator):
     bl_idname = "ludo3d.load_ludo_board"
     bl_label = "Muat Papan dari Project"
-    bl_description = "Muat palet warna & tema dari modes/ludo/boards/<map_id>.json"
+    bl_description = "Muat palet warna, tema & preview 3D 1:1 dari modes/ludo/boards/<map_id>.json"
 
     def execute(self, context):
         s = context.scene.ludo3d
         bid = naming.sanitize_id(s.map_id)
         if not bid:
-            self.report({"ERROR"}, "Isi ID Papan terlebih dahulu (mis. nusantara).")
+            self.report({"ERROR"}, "Isi ID Papan terlebih dahulu (mis. candi_nusantara).")
             return {"CANCELLED"}
         path = os.path.join(preferences.project_dir(context), "modes", "ludo", "boards", bid + ".json")
         if not os.path.isfile(path):
@@ -62,10 +62,12 @@ class LUDO3D_OT_load_ludo_board(bpy.types.Operator):
         env = data.get("environment") or {}
         s.map_id = str(data.get("id") or bid)
         s.map_title = str(data.get("title") or bid)
-        if b.get("center_style") in ludo_board.CENTER_STYLES:
-            s.map_center_style = b["center_style"]
-        if b.get("yard_deco") in ludo_board.YARD_DECOS:
-            s.map_yard_deco = b["yard_deco"]
+        cs = str(b.get("center_style") or "").strip().lower()
+        if cs in ludo_board.CENTER_STYLES:
+            s.map_center_style = cs
+        yd = str(b.get("yard_deco") or "none").strip().lower() or "none"
+        if yd in ludo_board.YARD_DECOS:
+            s.map_yard_deco = yd
         if b.get("yard_elevation") is not None:
             s.map_yard_elevation = float(b["yard_elevation"])
         if b.get("home_step_rise") is not None:
@@ -86,8 +88,10 @@ class LUDO3D_OT_load_ludo_board(bpy.types.Operator):
             s.map_team_2 = ludo_board.hex_to_rgb(tcols[2], s.map_team_2)
             s.map_team_3 = ludo_board.hex_to_rgb(tcols[3], s.map_team_3)
 
-        common.store_report(context, [("OK", "Papan '%s' dimuat dari project" % s.map_id)])
-        self.report({"INFO"}, "Papan '%s' dimuat." % s.map_id)
+        board_preview_3d.build_board_3d_preview(context, data)
+
+        common.store_report(context, [("OK", "Papan 1:1 '%s' dimuat dari project" % s.map_id)])
+        self.report({"INFO"}, "Papan 1:1 '%s' dimuat." % s.map_id)
         return {"FINISHED"}
 
 
@@ -144,7 +148,7 @@ class LUDO3D_OT_export_ludo_board(bpy.types.Operator):
             "yard_elevation": round(float(s.map_yard_elevation), 3),
             "home_step_rise": round(float(s.map_home_step_rise), 3),
             "center_style": s.map_center_style,
-            "yard_deco": s.map_yard_deco,
+            "yard_deco": "" if s.map_yard_deco == "none" else s.map_yard_deco,
         })
         data["environment"] = {
             "sky_top": ludo_board.rgb_to_hex(s.map_sky_top),

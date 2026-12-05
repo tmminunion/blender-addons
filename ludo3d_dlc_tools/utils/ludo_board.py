@@ -1,13 +1,13 @@
 """ludo_board.py — schema & validator papan 3D Ludo (kind: 'ludo', tanpa bpy).
 
-Selaras dengan ~/3d-ludo/modes/ludo/LudoBoardBuilder.gd dan 3D Ludo Studio Map Editor.
+Selaras 1:1 dengan ~/3d-ludo/modes/ludo/LudoBoardBuilder.gd dan 3D Ludo Studio Map Editor.
 """
 import json
 import re
 
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
-CENTER_STYLES = ("monumen", "candi", "menara", "kristal", "piramida", "kubah")
-YARD_DECOS = ("taman", "pohon", "lampion", "batu", "kristal", "obor", "kosong")
+CENTER_STYLES = ("blackhole", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "crown")
+YARD_DECOS = ("none", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "royal_pillar", "neon_pylon")
 
 
 def rgb_to_hex(rgb):
@@ -37,22 +37,27 @@ def default_ludo_board(board_id="papan_baru", title="Papan Baru"):
         "id": board_id,
         "title": title,
         "board": {
-            "frame_color": "#3b342e",
-            "trim_color": "#f5c542",
-            "tile_color": "#eef2f6",
-            "tile_alt_color": "#d8e1ec",
-            "center_color": "#1e293b",
-            "crown_color": "#f5c542",
-            "star_color": "#facc15",
-            "team_colors": ["#ef4444", "#22c55e", "#eab308", "#3b82f6"],
+            "frame_color": "#1a2848",
+            "trim_color": "#28dcff",
+            "tile_color": "#eef4ff",
+            "tile_alt_color": "#d5e4fa",
+            "center_color": "#1b3466",
+            "crown_color": "#ffc824",
+            "star_color": "#ffd84d",
+            "tile_height": 0.24,
+            "team_colors": ["#e84a5f", "#3b8ff2", "#33c470", "#f5c445"],
             "yard_elevation": 0.42,
-            "home_step_rise": 0.14,
-            "center_style": "monumen",
-            "yard_deco": "taman",
+            "home_step_rise": 0.05,
+            "center_style": "blackhole",
+            "yard_deco": "",
+            "lounge_enabled": True,
         },
         "environment": {
-            "sky_top": "#1d4ed8",
-            "sky_horizon": "#93c5fd",
+            "sky_top": "#3a86e8",
+            "sky_horizon": "#9ad6ff",
+        },
+        "rules": {
+            "safe_stars": [0, 8, 13, 21, 26, 34, 39, 47],
         },
         "props": [],
     }
