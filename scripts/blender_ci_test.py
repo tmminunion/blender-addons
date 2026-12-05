@@ -151,7 +151,7 @@ def main():
                     if method == "initialize":
                         assert res["result"]["protocolVersion"] == "2025-03-26"
                     if method == "tools/list":
-                        assert len(res["result"]["tools"]) == 7
+                        assert len(res["result"]["tools"]) == 9
 
             import ludo3d_dlc_tools.mcp_server as m_srv
             call_box = {}
@@ -175,9 +175,20 @@ def main():
                 m_srv.RUNTIME._poll_timer()
                 t.join(timeout=0.05)
             assert "resp" in call_box and not call_box["resp"]["result"].get("isError"), call_box
-            print("[CI OK] Streamable HTTP MCP 2025-03-26: /health, 401, GET->405, Mcp-Session-Id, tools/list (7) & tools/call lolos!")
+            print("[CI OK] Streamable HTTP MCP 2025-03-26: /health, 401, GET->405, Mcp-Session-Id, tools/list (9) & tools/call lolos!")
         finally:
             bpy.ops.ludo3d.mcp_stop()
+
+        # Uji Master Template Dadu 3D & Export Dadu JSON
+        bpy.ops.ludo3d.create_dice_template()
+        assert bpy.data.objects.get("LudoDice_Body"), "LudoDice_Body tidak dibuat"
+        assert bpy.data.materials.get("LudoDice_BodyMat"), "LudoDice_BodyMat tidak dibuat"
+        props.dice_id = "ci_test_dadu"
+        props.dice_title = "CI Test Dadu"
+        bpy.ops.ludo3d.export_dice()
+        dice_json = os.path.join(tmp_dir, "dice", "ci_test_dadu.json")
+        assert os.path.isfile(dice_json) and os.path.getsize(dice_json) > 50, "Export dadu JSON gagal"
+        print(f"[CI OK] Modul Dadu 3D: Master Template + export JSON sukses ({os.path.getsize(dice_json)} bytes)")
 
     bpy.ops.preferences.addon_disable(module=mod_name)
     print("[CI OK] SEMUA PENGUJIAN BLENDER ASLI (v0.5.0 + Papan 1:1 + MCP 2025-03-26) LOLOS!")
