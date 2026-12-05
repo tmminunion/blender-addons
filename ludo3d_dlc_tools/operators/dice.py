@@ -31,12 +31,12 @@ _PIP_LAYOUT = {
 
 # (face_value, normal, tangent_u, tangent_v)
 _FACE_BASIS = [
-    (1, Vector((0, 0, 1)), Vector((1, 0, 0)), Vector((0, 1, 0))),
-    (6, Vector((0, 0, -1)), Vector((1, 0, 0)), Vector((0, -1, 0))),
-    (2, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))),
-    (5, Vector((-1, 0, 0)), Vector((0, -1, 0)), Vector((0, 0, 1))),
-    (3, Vector((0, 1, 0)), Vector((-1, 0, 0)), Vector((0, 0, 1))),
-    (4, Vector((0, -1, 0)), Vector((1, 0, 0)), Vector((0, 0, 1))),
+    (1, (0, 0, 1), (1, 0, 0), (0, 1, 0)),
+    (6, (0, 0, -1), (1, 0, 0), (0, -1, 0)),
+    (2, (1, 0, 0), (0, 1, 0), (0, 0, 1)),
+    (5, (-1, 0, 0), (0, -1, 0), (0, 0, 1)),
+    (3, (0, 1, 0), (-1, 0, 0), (0, 0, 1)),
+    (4, (0, -1, 0), (1, 0, 0), (0, 0, 1)),
 ]
 
 
@@ -187,6 +187,7 @@ def build_dice_master_template(
     pip_radius = 0.125
     pip_depth = 0.025
     for face_val, nrm, tu, tv in _FACE_BASIS:
+        nrm, tu, tv = Vector(nrm), Vector(tu), Vector(tv)
         for pu, pv in _PIP_LAYOUT[face_val]:
             center = nrm * half + tu * (pu * 0.62) + tv * (pv * 0.62)
             ret = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=pip_radius)
