@@ -38,7 +38,7 @@ def main():
         prefs.export_dir = tmpdir
 
         # 2) Test Modul A (Pawn): buat mesh, normalisasi, assign material, budget check, export GLB
-        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
         bpy.ops.mesh.primitive_uv_sphere_add(radius=1.2, location=(1.5, -0.8, 2.0))
         obj = bpy.context.active_object
         obj.select_set(True)
