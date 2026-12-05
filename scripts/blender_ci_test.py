@@ -183,8 +183,8 @@ def main():
         bpy.ops.ludo3d.create_dice_template()
         assert bpy.data.objects.get("LudoDice_Master"), "LudoDice_Master tidak dibuat"
         assert bpy.data.materials.get("LudoDice_BodyMat"), "LudoDice_BodyMat tidak dibuat"
-        props.dice_id = "ci_test_dadu"
-        props.dice_title = "CI Test Dadu"
+        bpy.context.scene.ludo3d.dice_id = "ci_test_dadu"
+        bpy.context.scene.ludo3d.dice_title = "CI Test Dadu"
         bpy.ops.ludo3d.export_dice()
         dice_json = os.path.join(tmp_dir, "dice", "ci_test_dadu.json")
         assert os.path.isfile(dice_json) and os.path.getsize(dice_json) > 50, "Export dadu JSON gagal"
