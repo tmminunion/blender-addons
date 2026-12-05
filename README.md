@@ -16,9 +16,16 @@ Panel: 3D Viewport > tekan `N` > tab **Ludo3D**. Atur path project di preference
 python3 scripts/validate_glb.py ~/3d-ludo/assets/pawns --quiet
 python3 scripts/validate_map_json.py samples/island.json
 python3 scripts/make_manifest.py samples/ninja_hijau.glb --kind pawn --id ninja_hijau --url https://...
+python3 scripts/test_utils.py           # uji logika murni (matematika normalisasi, check_info, manifest)
 python3 scripts/smoke_test_addon.py     # register/unregister dengan bpy palsu
 ```
 Logika di `ludo3d_dlc_tools/utils/` tidak memakai `bpy`, jadi bisa dites di sini.
 
 ## Keamanan
 Admin key upload DLC: pakai env `LUDO3D_ADMIN_KEY`; jangan ditulis ke repo. Kolom di preferences tersimpan polos di userpref Blender.
+
+## Alur pion di Blender
+1. Pilih mesh pion > panel **Pion / Karakter** > **Normalisasi Pion** (pion harus menghadap -Y di Blender agar menghadap +Z di Godot).
+2. Pilih slot material, klik **Primary / Accent / Glow** (minimal satu agar warna tim tampil).
+3. **Cek Anggaran Pion**; bila tris > target, **Decimate ke Target**.
+4. Isi **ID Pion** (a-z, 0-9, _) > **Export Pion GLB**. Hasil di folder export > `pawns/`.

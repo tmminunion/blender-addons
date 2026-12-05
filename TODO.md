@@ -29,13 +29,16 @@ Legenda: `[x]` selesai · `[ ]` belum
 - [ ] **Uji di Blender asli** (install zip, panel muncul, tombol Cek Project jalan) — belum bisa dari Termux
 
 ## Fase 3 — Modul A: Pawn/Karakter
-- [ ] Operator **Normalize Pawn** (pivot kaki, tinggi 1.8, hadap +Z, apply transform)
-- [ ] Operator **Setup Team Materials** (slot `TeamPrimary/TeamAccent/TeamGlow`)
-- [ ] Operator **Budget Check** (tris, material, estimasi ukuran) + tampil hasil di panel
-- [ ] Operator **Decimate to Budget** (target < 4000 tris)
-- [ ] Operator **Export Pawn GLB** (preset export sesuai Godot)
-- [ ] Uji hasil export dengan `validate_glb.py`
+- [x] Operator **Normalize Pawn** (dasar z=0, terpusat, tinggi target default 1.4 sesuai auto-fit game, putar Z opsional, apply transform; tolak model ber-rig)
+- [x] Operator **Set Peran Material** (slot aktif -> `TeamPrimary/TeamAccent/TeamGlow`)
+- [x] Operator **Budget Check** (aturan sama dengan validator GLB lewat `check_info`) + laporan di panel
+- [x] Operator **Decimate to Budget** (collapse, di-apply, ulang sampai 3x)
+- [x] Operator **Export Pawn GLB** (ke `<export>/pawns/<id>.glb`, cek id & timpa file, validasi otomatis setelah export)
+- [x] Hasil export divalidasi otomatis (`glb_checks.check_pawn`) dan laporan tampil di panel
+- [ ] **Uji semua operator di Blender asli** (belum pernah dijalankan; hanya register + logika murni yang dites di Termux)
 - [ ] Uji import GLB hasil export ke game (sync ke HP / load di Godot)
+- [ ] Dukungan pion ber-rig (Armature) dan animasi
+- [ ] Cek arah hadap (+Z Godot = -Y Blender) lewat preview/penanda arah
 
 ## Fase 4 — Modul B: Map/Papan
 - [ ] Operator **Import Map GLB** dari project

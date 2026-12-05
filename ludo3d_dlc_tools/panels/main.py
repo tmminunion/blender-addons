@@ -3,6 +3,7 @@ import os
 import bpy
 
 from .. import preferences
+from ..operators.common import LEVEL_ICON
 
 
 class _Base:
@@ -30,14 +31,37 @@ class LUDO3D_PT_pawn(_Base, bpy.types.Panel):
 
     def draw(self, context):
         s = context.scene.ludo3d
-        col = self.layout.column()
+        col = self.layout.column(align=True)
+        col.label(text="1. Normalisasi (pilih mesh)")
+        col.prop(s, "pawn_target_height")
+        col.prop(s, "pawn_rotate_z")
+        col.operator("ludo3d.normalize_pawn", icon="OBJECT_ORIGIN")
+
+        col.separator()
+        col.label(text="2. Material tim (slot aktif)")
+        row = col.row(align=True)
+        for key, label in (("PRIMARY", "Primary"), ("ACCENT", "Accent"), ("GLOW", "Glow")):
+            row.operator("ludo3d.assign_team_role", text=label).role = key
+
+        col.separator()
+        col.label(text="3. Anggaran poligon")
+        col.prop(s, "pawn_target_tris")
+        row = col.row(align=True)
+        row.operator("ludo3d.budget_check", icon="CHECKMARK")
+        row.operator("ludo3d.decimate_to_budget", icon="MOD_DECIM")
+
+        col.separator()
+        col.label(text="4. Export GLB")
         col.prop(s, "pawn_id")
-        box = col.box()
-        box.label(text="Standar game:", icon="INFO")
-        box.label(text="Pivot di kaki (y=0), model terpusat")
-        box.label(text="< 4000 tris, < 300 KB")
-        box.label(text="Material: TeamPrimary (+Accent/Glow)")
-        col.label(text="Tombol aksi: Fase 3", icon="TIME")
+        col.prop(s, "confirm_overwrite")
+        col.operator("ludo3d.export_pawn", icon="EXPORT")
+
+        if s.last_report:
+            box = self.layout.box()
+            box.label(text="Laporan terakhir")
+            for line in s.last_report.split("\n"):
+                lvl, _, msg = line.partition("|")
+                box.label(text=msg, icon=LEVEL_ICON.get(lvl, "DOT"))
 
 
 class LUDO3D_PT_map(_Base, bpy.types.Panel):

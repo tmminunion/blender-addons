@@ -175,14 +175,25 @@ def analyze(path):
 
 def check_pawn(path):
     """Kembalikan (info, [(level, pesan), ...])."""
-    res = []
     try:
         info = analyze(path)
     except (ValueError, OSError, KeyError, IndexError, json.JSONDecodeError) as e:
         return None, [(FAIL, "GLB tidak bisa dibaca: %s" % e)]
+    return info, check_info(info)
 
-    size = info["file_size"]
-    if size > SIZE_FAIL:
+
+def check_info(info):
+    """Terapkan aturan standar pion pada dict hasil analyze() (atau dibuat dari scene Blender).
+
+    Kunci yang dipakai: tris, bbox_min, bbox_max, height, materials,
+    file_size (opsional; None = lewati cek ukuran), extensions_required (opsional).
+    Koordinat dalam ruang glTF (Y atas). Kembalikan list [(level, pesan)].
+    """
+    res = []
+    size = info.get("file_size")
+    if size is None:
+        pass
+    elif size > SIZE_FAIL:
         res.append((FAIL, "ukuran %.0f KB terlalu besar (maks %d KB)" % (size / 1024, SIZE_FAIL // 1024)))
     elif size > SIZE_WARN:
         res.append((WARN, "ukuran %.0f KB melebihi target %d KB" % (size / 1024, SIZE_WARN // 1024)))
@@ -243,7 +254,7 @@ def check_pawn(path):
         if extra:
             res.append((INFO, "slot opsional tidak ada: %s" % ", ".join(extra)))
 
-    if info["extensions_required"]:
+    if info.get("extensions_required"):
         res.append((WARN, "extensionsRequired: %s (Godot bisa gagal memuat)" % ", ".join(info["extensions_required"])))
     res.append((INFO, "hadap +Z tidak bisa dicek otomatis; periksa visual"))
-    return info, res
+    return res

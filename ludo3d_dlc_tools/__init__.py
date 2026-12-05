@@ -11,6 +11,7 @@ bl_info = {
 import bpy
 
 from . import preferences, properties
+from .operators import pawn as op_pawn
 from .operators import project as op_project
 from .panels import main as panels_main
 
@@ -19,6 +20,7 @@ _CLASSES = (
     preferences.LUDO3D_AP_Preferences,
     properties.LUDO3D_PG_Settings,
     op_project.LUDO3D_OT_check_project,
+    *op_pawn.CLASSES,
     panels_main.LUDO3D_PT_main,
     panels_main.LUDO3D_PT_pawn,
     panels_main.LUDO3D_PT_map,
