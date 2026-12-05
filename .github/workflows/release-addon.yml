@@ -35,7 +35,7 @@ jobs:
         run: |
           python3 scripts/build_zip.py
           python3 scripts/build_zip.py --legacy
-          VER=$(python3 -c 'import re; s=open("ludo3d_dlc_tools/blender_manifest.toml").read(); print(re.search(r"version\s*=\s*\"([^\"]+)\"", s).group(1))')
+          VER=$(python3 -c 'import re; s=open("ludo3d_dlc_tools/blender_manifest.toml").read(); print(re.search(r"^version\s*=\s*\"([^\"]+)\"", s, re.M).group(1))')
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "ext_zip=exports/ludo3d_dlc_tools_v${VER}.zip" >> "$GITHUB_OUTPUT"
           echo "legacy_zip=exports/ludo3d_dlc_tools_v${VER}_legacy.zip" >> "$GITHUB_OUTPUT"
