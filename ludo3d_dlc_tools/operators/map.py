@@ -53,6 +53,52 @@ def _collect_prop_markers(context):
     return props
 
 
+
+
+def _spawn_prop_markers_from_json(context, props):
+    """Muat daftar props[] dari JSON papan kembali menjadi Empty LudoProp_<jenis>* di viewport."""
+    # Hapus Empty LudoProp_* lama agar tidak menumpuk saat memuat ulang papan
+    for obj in list(context.scene.objects):
+        if obj.type == "EMPTY" and _marker_type(obj.name) is not None:
+            bpy.data.objects.remove(obj, do_unlink=True)
+
+    if not props:
+        return 0
+
+    col = bpy.data.collections.get("LudoProps")
+    if col is None:
+        col = bpy.data.collections.new("LudoProps")
+        context.scene.collection.children.link(col)
+
+    count = 0
+    for idx, pr in enumerate(props):
+        if not isinstance(pr, dict):
+            continue
+        ptype = str(pr.get("type", "")).strip().lower()
+        if ptype not in PROP_TYPES:
+            continue
+        pos = pr.get("pos") or [0, 0, 0]
+        sc = pr.get("scale") or [1, 1, 1]
+        rot_y = float(pr.get("rot_y") or 0.0)
+        # Invers Godot/glTF (X, Y, Z) -> Blender (X, -Z, Y)
+        loc = (float(pos[0]), -float(pos[2]), float(pos[1]))
+        scl = (float(sc[0]), float(sc[2]), float(sc[1]))
+
+        obj = bpy.data.objects.new("LudoProp_%s_%d" % (ptype, idx + 1), None)
+        obj.empty_display_type = "CIRCLE" if ptype == "ring" else ("SPHERE" if ptype in ("island", "sphere") else "CUBE")
+        obj.empty_display_size = 0.5
+        obj.location = loc
+        obj.scale = scl
+        obj.rotation_euler = (0.0, 0.0, math.radians(rot_y))
+        if pr.get("color"):
+            obj["ludo_color"] = str(pr["color"])
+        if pr.get("accent"):
+            obj["ludo_accent"] = str(pr["accent"])
+        col.objects.link(obj)
+        count += 1
+    return count
+
+
 class LUDO3D_OT_load_ludo_board(bpy.types.Operator):
     bl_idname = "ludo3d.load_ludo_board"
     bl_label = "Muat Papan dari Project"
@@ -106,8 +152,9 @@ class LUDO3D_OT_load_ludo_board(bpy.types.Operator):
             s.map_team_3 = ludo_board.hex_to_rgb(tcols[3], s.map_team_3)
 
         board_preview_3d.build_board_3d_preview(context, data)
+        n_props = _spawn_prop_markers_from_json(context, data.get("props") or [])
 
-        common.store_report(context, [("OK", "Papan 1:1 '%s' dimuat dari project" % s.map_id)])
+        common.store_report(context, [("OK", "Papan 1:1 '%s' dimuat (%d prop Empty)" % (s.map_id, n_props))])
         self.report({"INFO"}, "Papan 1:1 '%s' dimuat." % s.map_id)
         return {"FINISHED"}
 

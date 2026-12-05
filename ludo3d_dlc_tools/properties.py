@@ -93,3 +93,13 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
         name="URL Publik (opsional)", description="Hanya perlu jika publish langsung ke /api/dlc tanpa Web Studio", default="")
 
     confirm_overwrite: BoolProperty(name="Izinkan timpa file", default=False)
+
+    # Fase F (v0.6.0): Sinkronisasi 2 arah dengan 3D Ludo Studio
+    studio_pawn_index: IntProperty(name="Indeks Pion Studio", default=0)
+    studio_prefab_index: IntProperty(name="Indeks Prefab Studio", default=0)
+    studio_auto_publish: BoolProperty(
+        name="Publish otomatis bila lolos validasi",
+        description="Jika aktif, Kirim ke Studio akan langsung publish ke GitHub & Server DLC setelah lolos validasi",
+        default=False,
+    )
+    studio_sync_report: StringProperty(name="Laporan Studio", default="")

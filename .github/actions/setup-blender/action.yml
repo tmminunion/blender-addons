@@ -1,0 +1,33 @@
+name: Setup Blender
+description: Unduh Blender resmi (versi dipatok), verifikasi SHA-256, tambahkan ke PATH.
+inputs:
+  version:
+    description: "Versi Blender, mis. 4.2.23"
+    required: true
+  sha256:
+    description: "SHA-256 resmi blender-<versi>-linux-x64.tar.xz"
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Library sistem untuk Blender headless
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends \
+          libgl1 libegl1 libxkbcommon0 libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libx11-6
+    - name: Unduh & verifikasi Blender
+      shell: bash
+      env:
+        BLENDER_VERSION: ${{ inputs.version }}
+        BLENDER_SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        mm="${BLENDER_VERSION%.*}"
+        url="https://download.blender.org/release/Blender${mm}/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+        curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/blender.tar.xz" "$url"
+        echo "${BLENDER_SHA256}  $RUNNER_TEMP/blender.tar.xz" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/blender"
+        tar -xJf "$RUNNER_TEMP/blender.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/blender"
+        rm -f "$RUNNER_TEMP/blender.tar.xz"
+        echo "$RUNNER_TEMP/blender" >> "$GITHUB_PATH"

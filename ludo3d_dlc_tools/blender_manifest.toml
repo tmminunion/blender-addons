@@ -1,4 +1,4 @@
-schema_version = "1.0.0"
+schema_version = "0.6.0"
 
 id = "ludo3d_dlc_tools"
 version = "0.5.3"

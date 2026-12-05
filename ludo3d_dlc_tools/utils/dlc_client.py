@@ -193,3 +193,101 @@ def create_dlc_zip(file_path, entry, out_zip_path, thumb_path=None):
         if thumb_path and os.path.isfile(thumb_path):
             zf.write(thumb_path, arcname="thumb" + os.path.splitext(thumb_path)[1].lower())
     return out_zip_path
+
+
+def fetch_studio_catalog(studio_url, kind="all", timeout=20):
+    """Ambil katalog aset & prefab baca-saja dari 3D Ludo Studio (/api/assets/catalog)."""
+    base = str(studio_url or "https://3d-ludo-studio.vercel.app").rstrip("/")
+    url = "%s/api/assets/catalog?kind=%s&include_prefabs=1" % (base, kind)
+    req = urllib.request.Request(
+        url,
+        headers={"Accept": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.6"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if not isinstance(data, dict) or not data.get("ok"):
+                return [], [], str(data.get("error") if isinstance(data, dict) else "Respon katalog tidak valid")
+            return data.get("assets", []), data.get("prefabs", []), ""
+    except Exception as exc:
+        return [], [], "Gagal tarik katalog Studio: %s" % exc
+
+
+def download_asset_file(url, dest_path, timeout=45):
+    """Unduh file aset (GLB/JSON) dari URL publik ke path lokal."""
+    os.makedirs(os.path.dirname(os.path.abspath(dest_path)), exist_ok=True)
+    req = urllib.request.Request(url, headers={"User-Agent": "Ludo3DBlenderAddon/0.6"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+    with open(dest_path, "wb") as fh:
+        fh.write(raw)
+    return dest_path
+
+
+def validate_via_studio_api(studio_url, pin, file_path, pkg_id="", kind="", timeout=45):
+    """Validasi berkas aset lewat validator bersama Studio (/api/validate-asset)."""
+    base = str(studio_url or "https://3d-ludo-studio.vercel.app").rstrip("/")
+    if not pin:
+        raise ValueError("PIN Web Studio belum diisi di Preferences add-on.")
+    if not os.path.isfile(file_path):
+        raise FileNotFoundError("File aset tidak ditemukan: %s" % file_path)
+
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    login_req = urllib.request.Request(
+        base + "/api/auth/login",
+        data=json.dumps({"pin": str(pin).strip()}).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.6"},
+    )
+    cookie_pairs = []
+    try:
+        with opener.open(login_req, timeout=20) as resp:
+            for sc in resp.headers.get_all("Set-Cookie") or []:
+                pair = sc.split(";", 1)[0].strip()
+                if "=" in pair:
+                    cookie_pairs.append(pair)
+            login_data = json.loads(resp.read().decode("utf-8"))
+            if not login_data.get("ok"):
+                raise RuntimeError(login_data.get("error") or "Login PIN Studio gagal")
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError("Login PIN Studio ditolak (%d): %s" % (exc.code, err_body[:200])) from exc
+
+    with open(file_path, "rb") as fh:
+        file_bytes = fh.read()
+
+    fields = {}
+    if pkg_id:
+        fields["id"] = str(pkg_id).strip()
+    if kind:
+        fields["kind"] = str(kind).strip()
+
+    ext = os.path.splitext(file_path)[1].lower()
+    ctype_file = "model/gltf-binary" if ext == ".glb" else "application/json" if ext == ".json" else "application/octet-stream"
+    body_bytes, ctype = encode_multipart(
+        fields,
+        file_field="file",
+        filename=os.path.basename(file_path),
+        file_bytes=file_bytes,
+        content_type=ctype_file,
+    )
+    headers = {
+        "Content-Type": ctype,
+        "Accept": "application/json",
+        "User-Agent": "Ludo3DBlenderAddon/0.6",
+    }
+    if cookie_pairs:
+        headers["Cookie"] = "; ".join(cookie_pairs)
+
+    val_req = urllib.request.Request(base + "/api/validate-asset", data=body_bytes, method="POST", headers=headers)
+    try:
+        with opener.open(val_req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if not data.get("ok"):
+                raise RuntimeError(data.get("error") or "Validasi Studio gagal")
+            return data.get("validation") or {}
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError("Validator Studio menolak (%d): %s" % (exc.code, err_body[:240])) from exc

@@ -1,0 +1,102 @@
+name: Release
+
+# Rilis hanya dari tag versi, mis. v0.1.0 (harus sama dengan versi di manifest & bl_info
+# dan commit-nya harus ada di master).
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & uji zip add-on
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write       # tanda tangan atestasi provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pastikan tag cocok (master, manifest, bl_info)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          git fetch --no-tags origin master:refs/remotes/origin/master
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master \
+            || { echo "::error::Commit tag tidak ada di master"; exit 1; }
+          mv=$(sed -nE 's/^version *= *"([^"]+)".*/\1/p' ludo3d_dlc_tools/blender_manifest.toml)
+          bv=$(sed -nE 's/.*"version": *\(([0-9]+), *([0-9]+), *([0-9]+)\).*/\1.\2.\3/p' ludo3d_dlc_tools/__init__.py)
+          echo "tag=$ver manifest=$mv bl_info=$bv"
+          [ "$ver" = "$mv" ] && [ "$ver" = "$bv" ] \
+            || { echo "::error::Versi tag/manifest/bl_info tidak sama"; exit 1; }
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Uji logika murni
+        run: |
+          python scripts/test_utils.py
+          python scripts/smoke_test_addon.py
+
+      - name: Pasang Blender 4.2.23 (versi minimum, SHA-256 dipatok)
+        uses: ./.github/actions/setup-blender
+        with:
+          version: "4.2.23"
+          sha256: "bea0eb3146be13eae6225409a117b215184f41b7f79e799f97cb3abb8f6dc404"
+      - name: Build, validasi, pasang, dan uji di Blender
+        run: ./scripts/ci_blender.sh
+
+      - name: Checksum
+        run: |
+          cd dist
+          sha256sum -- *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Atestasi provenance (bukti zip dibuild dari repo ini)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Terbitkan GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write       # hanya job ini yang boleh membuat release; tidak menjalankan kode repo
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist
+      - name: Buat release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt \
+            --repo "$REPO" --verify-tag --generate-notes --title "Ludo3D DLC Tools $TAG" \
+            --notes "Pasang: Blender 4.2+ > Edit > Preferences > Get Extensions > panah kanan atas > Install from Disk > pilih zip. Verifikasi: sha256sum -c SHA256SUMS.txt"

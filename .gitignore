@@ -3,3 +3,8 @@ exports/*
 __pycache__/
 *.blend1
 *.zip
+dist/
+# aset game tidak ikut repo publik; taruh sampel lokal di sini
+samples/*
+!samples/.gitkeep
+!samples/README.md

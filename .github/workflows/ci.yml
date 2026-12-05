@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# Hak minimum: hanya baca isi repo. Tidak ada secret yang dipakai.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Uji logika murni (Python)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Kompilasi semua file
+        run: python -m compileall -q ludo3d_dlc_tools scripts tests
+      - name: Uji logika murni
+        run: python scripts/test_utils.py
+      - name: Smoke test addon (bpy palsu)
+        run: python scripts/smoke_test_addon.py
+
+  blender:
+    name: Blender ${{ matrix.blender }}
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 4.2 = versi minimum addon; 4.5 = LTS; 5.2 = stabil terbaru
+          - blender: "4.2.23"
+            sha256: "bea0eb3146be13eae6225409a117b215184f41b7f79e799f97cb3abb8f6dc404"
+            upload: true
+          - blender: "4.5.17"
+            sha256: "b7d09d1aa7c346fed1e56390e815dbf1589d47324734fbad9e2007fe75ca0b8d"
+            upload: false
+          - blender: "5.2.5"
+            sha256: "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204"
+            upload: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pasang Blender ${{ matrix.blender }} (SHA-256 dipatok)
+        uses: ./.github/actions/setup-blender
+        with:
+          version: ${{ matrix.blender }}
+          sha256: ${{ matrix.sha256 }}
+      - name: Build, validasi, pasang, dan uji di Blender
+        run: ./scripts/ci_blender.sh
+      - name: Simpan zip hasil build
+        if: ${{ matrix.upload }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ludo3d_dlc_tools-zip
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7

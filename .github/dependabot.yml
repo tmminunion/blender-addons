@@ -1,0 +1,11 @@
+# Perbarui SHA action yang dipatok secara otomatis (lewat PR yang bisa ditinjau).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/setup-blender"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"

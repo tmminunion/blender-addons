@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Ludo3D DLC Tools",
     "author": "nufat",
-    "version": (0, 5, 2),
+    "version": (0, 6, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar (N) > Ludo3D",
     "description": "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, Auto-Thumbnail PNG, 1-klik publish DLC & MCP",
@@ -17,6 +17,7 @@ from .operators import map as op_map
 from .operators import mcp as op_mcp
 from .operators import pawn as op_pawn
 from .operators import project as op_project
+from .operators import studio_sync as op_studio_sync
 from .panels import main as panels_main
 
 # Urutan penting: PropertyGroup & Preferences dulu, panel induk sebelum sub-panel.
@@ -30,8 +31,10 @@ _CLASSES = (
     *op_map.CLASSES,
     *op_dlc.CLASSES,
     *op_mcp.CLASSES,
+    *op_studio_sync.CLASSES,
     panels_main.LUDO3D_UL_catalog_item,
     panels_main.LUDO3D_PT_main,
+    panels_main.LUDO3D_PT_studio_sync,
     panels_main.LUDO3D_PT_library,
     panels_main.LUDO3D_PT_mcp,
     panels_main.LUDO3D_PT_pawn,
@@ -47,10 +50,14 @@ def register():
     bpy.types.Scene.ludo3d = bpy.props.PointerProperty(type=properties.LUDO3D_PG_Settings)
     bpy.types.Scene.ludo3d_pawns = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
     bpy.types.Scene.ludo3d_boards = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
+    bpy.types.Scene.ludo3d_studio_pawns = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
+    bpy.types.Scene.ludo3d_studio_prefabs = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
 
 
 def unregister():
     mcp_server.RUNTIME.stop()
+    del bpy.types.Scene.ludo3d_studio_prefabs
+    del bpy.types.Scene.ludo3d_studio_pawns
     del bpy.types.Scene.ludo3d_boards
     del bpy.types.Scene.ludo3d_pawns
     del bpy.types.Scene.ludo3d
