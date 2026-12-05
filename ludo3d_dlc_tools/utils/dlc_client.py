@@ -14,7 +14,7 @@ def fetch_live_catalog(api_base, game="ludo3d", timeout=20):
     url = "%s/api/dlc?game=%s" % (base, game)
     req = urllib.request.Request(
         url,
-        headers={"Accept": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.2"},
+        headers={"Accept": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.5"},
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -73,7 +73,7 @@ def publish_direct_to_dlc_server(api_base, admin_key, payload, timeout=30):
             "Content-Type": "application/json; charset=utf-8",
             "Accept": "application/json",
             "X-Admin-Key": admin_key,
-            "User-Agent": "Ludo3DBlenderAddon/0.2",
+            "User-Agent": "Ludo3DBlenderAddon/0.5",
         },
     )
     try:
@@ -92,7 +92,7 @@ def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90):
     """1-Klik Publish via 3D Ludo Studio Next.js (login PIN cookie -> /api/publish-dlc)."""
     base = str(studio_url or "https://3d-ludo-studio.vercel.app").rstrip("/")
     if not pin:
-        raise ValueError("PIN Studio belum diisi (set env LUDO3D_STUDIO_PIN atau isi di Preferences).")
+        raise ValueError("PIN Web Studio belum diisi (isi di Edit > Preferences > Add-ons > Ludo3D DLC Tools).")
     if not os.path.isfile(file_path):
         raise FileNotFoundError("File aset tidak ditemukan: %s" % file_path)
 
@@ -104,10 +104,16 @@ def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90):
         base + "/api/auth/login",
         data=json.dumps({"pin": str(pin).strip()}).encode("utf-8"),
         method="POST",
-        headers={"Content-Type": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.2"},
+        headers={"Content-Type": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.5"},
     )
+    cookie_pairs = []
     try:
         with opener.open(login_req, timeout=20) as resp:
+            raw_set_cookies = resp.headers.get_all("Set-Cookie") or []
+            for sc in raw_set_cookies:
+                pair = sc.split(";", 1)[0].strip()
+                if "=" in pair:
+                    cookie_pairs.append(pair)
             login_data = json.loads(resp.read().decode("utf-8"))
             if not login_data.get("ok"):
                 raise RuntimeError(login_data.get("error") or "Login PIN Studio gagal")
@@ -138,11 +144,19 @@ def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90):
             content_type="model/gltf-binary",
         )
 
+    pub_headers = {
+        "Content-Type": ctype,
+        "Accept": "application/json",
+        "User-Agent": "Ludo3DBlenderAddon/0.5",
+    }
+    if cookie_pairs:
+        pub_headers["Cookie"] = "; ".join(cookie_pairs)
+
     pub_req = urllib.request.Request(
         base + "/api/publish-dlc",
         data=body_bytes,
         method="POST",
-        headers={"Content-Type": ctype, "Accept": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.2"},
+        headers=pub_headers,
     )
     try:
         with opener.open(pub_req, timeout=timeout) as resp:

@@ -164,10 +164,11 @@ class LUDO3D_PT_pawn(_Base, bpy.types.Panel):
         row.operator("ludo3d.decimate_to_budget", icon="MOD_DECIM")
 
         col.separator()
-        col.label(text="4. Export GLB")
+        col.label(text="4. Export & Publish DLC")
         col.prop(s, "pawn_id")
         col.prop(s, "confirm_overwrite")
         col.operator("ludo3d.export_pawn", icon="EXPORT")
+        col.operator("ludo3d.quick_export_publish", text="Export & Publish ke DLC (1-Klik)", icon="WORLD").kind = "pawn"
 
         _draw_report(self.layout, s.last_report)
 
@@ -222,6 +223,7 @@ class LUDO3D_PT_map(_Base, bpy.types.Panel):
         col.separator()
         col.prop(s, "confirm_overwrite")
         col.operator("ludo3d.export_ludo_board", icon="EXPORT")
+        col.operator("ludo3d.quick_export_publish", text="Export & Publish ke DLC (1-Klik)", icon="WORLD").kind = "ludo"
 
         _draw_report(self.layout, s.last_report)
 

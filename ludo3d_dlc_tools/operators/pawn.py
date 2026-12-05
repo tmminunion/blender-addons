@@ -47,12 +47,12 @@ class LUDO3D_OT_normalize_pawn(bpy.types.Operator):
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
 
-        for o in objs:                       # lepas parent, pertahankan posisi dunia
+        for o in objs:
             if o.parent is not None:
                 mw = o.matrix_world.copy()
                 o.parent = None
                 o.matrix_world = mw
-            if o.data.users > 1:             # transform_apply gagal pada data multi-user
+            if o.data.users > 1:
                 o.data = o.data.copy()
 
         M = (mathutils.Matrix.Rotation(math.radians(s.pawn_rotate_z), 4, "Z")
@@ -94,12 +94,12 @@ class LUDO3D_OT_assign_team_role(bpy.types.Operator):
         if target is None:
             cur = slot.material
             if cur is not None and cur.users == 1:
-                cur.name = name                  # ganti nama saja, tampilan tetap
+                cur.name = name
                 target = cur
             else:
                 target = cur.copy() if cur is not None else bpy.data.materials.new(name)
                 target.name = name
-            if cur is None:                      # material baru: beri warna petunjuk
+            if cur is None:
                 col = ROLE_COLORS[self.role]
                 target.diffuse_color = col
                 target.use_nodes = True
@@ -153,7 +153,7 @@ class LUDO3D_OT_decimate_to_budget(bpy.types.Operator):
                 return {"CANCELLED"}
 
         tris = 0
-        for _ in range(3):                         # rasio collapse hanya perkiraan; ulangi bila perlu
+        for _ in range(3):
             tris, _m = common.count_tris_and_materials(objs, context.evaluated_depsgraph_get())
             if tris <= s.pawn_target_tris:
                 break
@@ -199,9 +199,17 @@ class LUDO3D_OT_export_pawn(bpy.types.Operator):
                 filepath=path, export_format="GLB", use_selection=True, export_apply=True,
                 export_yup=True, export_cameras=False, export_lights=False,
                 export_draco_mesh_compression_enable=False)
-        except Exception as e:  # noqa: BLE001 - tampilkan apa pun penyebabnya ke pengguna
+        except Exception as e:
             self.report({"ERROR"}, "Export gagal: %s" % e)
             return {"CANCELLED"}
+
+        # Sinkronkan otomatis ke panel Paket DLC & Publish agar siap 1-klik publish!
+        s.dlc_kind = "pawn"
+        s.dlc_id = pid
+        if not (s.dlc_title or "").strip():
+            s.dlc_title = pid.replace("_", " ").title()
+        s.dlc_file_path = path
+
         _info, res = glb_checks.check_pawn(path)
         common.store_report(context, res)
         lvl = common.worst(res)

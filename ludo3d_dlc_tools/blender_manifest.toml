@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
 id = "ludo3d_dlc_tools"
-version = "0.5.0"
+version = "0.5.1"
 name = "Ludo3D DLC Tools"
-tagline = "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, 1-klik publish DLC & Streamable HTTP MCP"
+tagline = "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, 1-klik Export & Publish DLC + Streamable HTTP MCP"
 maintainer = "nufat"
 type = "add-on"
 

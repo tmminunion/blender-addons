@@ -2,6 +2,7 @@
 import os
 
 import bpy
+from bpy.props import EnumProperty
 
 from .. import preferences
 from ..utils import dlc_client, manifest, naming
@@ -13,7 +14,6 @@ def _resolve_asset_file(context):
     raw = (s.dlc_file_path or "").strip()
     if raw:
         return os.path.abspath(os.path.expanduser(bpy.path.abspath(raw)))
-    # Fallback ke hasil export terakhir sesuai kind
     pkg_id = naming.sanitize_id(s.dlc_id or (s.pawn_id if s.dlc_kind == "pawn" else s.map_id))
     if not pkg_id:
         return ""
@@ -147,6 +147,41 @@ class LUDO3D_OT_publish_via_studio(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class LUDO3D_OT_quick_export_publish(bpy.types.Operator):
+    bl_idname = "ludo3d.quick_export_publish"
+    bl_label = "Export & Publish ke DLC"
+    bl_description = "1-Klik: Export aset dari Blender -> cek versi otomatis -> langsung publish LIVE ke game!"
+
+    kind: EnumProperty(
+        name="Jenis",
+        items=[("pawn", "Pion", ""), ("ludo", "Papan Ludo", "")],
+        default="pawn",
+    )
+
+    def execute(self, context):
+        s = context.scene.ludo3d
+        prev_ow = s.confirm_overwrite
+        s.confirm_overwrite = True
+        try:
+            if self.kind == "ludo":
+                res_exp = bpy.ops.ludo3d.export_ludo_board()
+            else:
+                res_exp = bpy.ops.ludo3d.export_pawn()
+        finally:
+            s.confirm_overwrite = prev_ow
+
+        if "FINISHED" not in res_exp:
+            return {"CANCELLED"}
+
+        # Naikkan versi otomatis dari katalog live sebelum publish
+        pkgs, _ = dlc_client.fetch_live_catalog(preferences.resolve_api_base(context), game="ludo3d")
+        if pkgs and s.dlc_id:
+            next_ver, _ = dlc_client.next_version_for_id(pkgs, s.dlc_id)
+            s.dlc_version = next_ver
+
+        return bpy.ops.ludo3d.publish_via_studio()
+
+
 class LUDO3D_OT_publish_direct_dlc(bpy.types.Operator):
     bl_idname = "ludo3d.publish_direct_dlc"
     bl_label = "Register Langsung ke /api/dlc"
@@ -202,5 +237,6 @@ CLASSES = (
     LUDO3D_OT_check_live_dlc,
     LUDO3D_OT_build_dlc_package,
     LUDO3D_OT_publish_via_studio,
+    LUDO3D_OT_quick_export_publish,
     LUDO3D_OT_publish_direct_dlc,
 )
