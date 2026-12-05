@@ -235,6 +235,27 @@ class LUDO3D_PT_map(_Base, bpy.types.Panel):
         _draw_report(self.layout, s.last_report)
 
 
+class LUDO3D_PT_dice(_Base, bpy.types.Panel):
+    bl_label = "Master Template Dadu 3D"
+    bl_idname = "LUDO3D_PT_dice"
+    bl_parent_id = "LUDO3D_PT_main"
+
+    def draw(self, context):
+        s = context.scene.ludo3d
+        col = self.layout.column(align=True)
+        col.operator("ludo3d.create_dice_template", icon="MESH_CUBE")
+        row = col.row(align=True)
+        row.operator("ludo3d.apply_dice_image", text="Ganti Gambar", icon="IMAGE_DATA")
+        row.operator("ludo3d.clear_dice_image", text="Mode Material", icon="MATERIAL")
+        col.separator()
+        col.prop(s, "dice_id")
+        col.prop(s, "dice_title")
+        col.prop(s, "dice_show_pips")
+        col.separator()
+        row2 = col.row(align=True)
+        row2.operator("ludo3d.export_dice", text="Export Dadu", icon="EXPORT")
+        row2.operator("ludo3d.publish_dice", text="Publish 1-Klik", icon="WORLD")
+
 class LUDO3D_PT_dlc(_Base, bpy.types.Panel):
     bl_label = "Paket DLC & Publish"
     bl_idname = "LUDO3D_PT_dlc"

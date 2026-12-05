@@ -143,7 +143,7 @@ class LUDO3D_OT_publish_via_studio(bpy.types.Operator):
 
     def execute(self, context):
         s = context.scene.ludo3d
-        if s.dlc_kind not in ("pawn", "ludo"):
+        if s.dlc_kind not in ("pawn", "ludo", "dice"):
             self.report({"ERROR"}, "1-Klik via Studio saat ini mendukung kind 'pawn' (.glb) dan 'ludo' (.json).")
             return {"CANCELLED"}
 
@@ -172,7 +172,7 @@ class LUDO3D_OT_publish_via_studio(bpy.types.Operator):
                 os.path.join(td, pkg_id + ".png"),
                 width=256,
                 height=256,
-                transparent=(s.dlc_kind == "pawn"),
+                transparent=(s.dlc_kind in ("pawn", "dice")),
             )
             try:
                 res = dlc_client.publish_via_studio_api(

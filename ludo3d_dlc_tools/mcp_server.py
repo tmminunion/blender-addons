@@ -20,6 +20,7 @@ import bpy
 
 from . import preferences
 from .operators import common
+from .operators import dice as op_dice
 from .utils import dlc_client, mcp_protocol, naming
 
 
@@ -324,6 +325,32 @@ def _execute_blender_tool(name, args):
         s.dlc_id = pid
         s.dlc_file_path = out_path
         return {"ok": True, "pawn_id": pid, "file": out_path, "report": s.last_report}
+
+    if name == "blender_ludo_create_dice_template":
+        obj = op_dice.build_dice_master_template(
+            bpy.context,
+            base_hex=str(args.get("base_color") or "#f2f5fb"),
+            pip_hex=str(args.get("pip_color") or "#12329e"),
+            metallic=float(args.get("metallic", 0.08)),
+            roughness=float(args.get("roughness", 0.32)),
+            emission_energy=float(args.get("emission_energy", 0.0)),
+            pip_emission=float(args.get("pip_emission", 0.0)),
+            image_path=str(args.get("image_path") or ""),
+        )
+        return {"ok": True, "object": obj.name, "materials": [op_dice.BODY_MAT_NAME, op_dice.PIP_MAT_NAME]}
+
+    if name == "blender_ludo_publish_dice":
+        s = bpy.context.scene.ludo3d
+        did = naming.sanitize_id(args.get("id") or s.dice_id)
+        if not did:
+            return {"ok": False, "error": "id dadu wajib diisi"}
+        s.dice_id = did
+        s.dice_title = str(args.get("title") or did.replace("_", " ").title())
+        s.dice_show_pips = bool(args.get("show_pips", True))
+        s.dlc_unlock_type = str(args.get("unlock_type") or "free")
+        s.dlc_cost_vp = int(args.get("cost_vp") or 0)
+        res = bpy.ops.ludo3d.publish_dice()
+        return {"ok": "FINISHED" in res, "dice_id": did, "report": s.last_report}
 
     if name == "blender_ludo_export_and_publish":
         kind = str(args.get("kind") or "pawn").lower()

@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Ludo3D DLC Tools",
     "author": "nufat",
-    "version": (0, 7, 0),
+    "version": (0, 8, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar (N) > Ludo3D",
     "description": "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, Auto-Thumbnail PNG, 1-klik publish DLC & MCP",
@@ -11,6 +11,7 @@ bl_info = {
 import bpy
 
 from . import mcp_server, preferences, previews, properties
+from .operators import dice as op_dice
 from .operators import dlc as op_dlc
 from .operators import library as op_library
 from .operators import map as op_map
@@ -29,6 +30,7 @@ _CLASSES = (
     *op_library.CLASSES,
     *op_pawn.CLASSES,
     *op_map.CLASSES,
+    *op_dice.CLASSES,
     *op_dlc.CLASSES,
     *op_mcp.CLASSES,
     *op_studio_sync.CLASSES,
@@ -39,6 +41,7 @@ _CLASSES = (
     panels_main.LUDO3D_PT_mcp,
     panels_main.LUDO3D_PT_pawn,
     panels_main.LUDO3D_PT_map,
+    panels_main.LUDO3D_PT_dice,
     panels_main.LUDO3D_PT_dlc,
     panels_main.LUDO3D_PT_project,
 )

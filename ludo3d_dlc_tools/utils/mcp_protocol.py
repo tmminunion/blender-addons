@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
 SUPPORTED_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
-SERVER_INFO = {"name": "ludo3d-blender-mcp", "version": "0.5.0"}
+SERVER_INFO = {"name": "ludo3d-blender-mcp", "version": "0.8.0"}
 
 TOOL_DEFINITIONS = [
     {
@@ -86,6 +86,37 @@ TOOL_DEFINITIONS = [
                 "version": {"type": "integer", "default": 0, "description": "0 = naik otomatis dari katalog live"},
                 "unlock_type": {"type": "string", "enum": ["free", "shop", "mission", "battlepass", "timed"], "default": "free"},
                 "cost_vp": {"type": "integer", "default": 0},
+            },
+            "required": ["id"],
+        },
+    },
+    {
+        "name": "blender_ludo_create_dice_template",
+        "description": "Buat Master Template Dadu 3D Ludo (kubus rounded 1:1 Godot + pip 6 sisi + 2 material siap edit gambar/warna).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "base_color": {"type": "string", "description": "Warna dasar dadu hex, mis. #12284c"},
+                "pip_color": {"type": "string", "description": "Warna titik 1-6 hex, mis. #ffd84d"},
+                "metallic": {"type": "number", "description": "Metallic 0.0 - 1.0"},
+                "roughness": {"type": "number", "description": "Roughness 0.0 - 1.0"},
+                "emission_energy": {"type": "number", "description": "Glow badan dadu (0.0 - 2.0)"},
+                "pip_emission": {"type": "number", "description": "Glow titik 1-6 (0.0 - 2.0)"},
+                "image_path": {"type": "string", "description": "Path lokal gambar PNG/JPG opsional untuk ditempel ke dadu"},
+            },
+        },
+    },
+    {
+        "name": "blender_ludo_publish_dice",
+        "description": "Export Master Template Dadu (.json material atau .png tekstur) + auto-render thumbnail 3D transparan 256x256 + publish ke server DLC 3D Ludo.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "ID unik skin dadu (mis. emerald_neon)"},
+                "title": {"type": "string", "description": "Nama tampilan dadu di game"},
+                "unlock_type": {"type": "string", "enum": ["free", "shop", "battlepass", "mission", "timed", "rank"]},
+                "cost_vp": {"type": "integer"},
+                "show_pips": {"type": "boolean"},
             },
             "required": ["id"],
         },

@@ -81,6 +81,11 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
     map_team_2: FloatVectorProperty(name="Tim 3 (Hijau)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.20, 0.77, 0.44))
     map_team_3: FloatVectorProperty(name="Tim 4 (Kuning)", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.96, 0.77, 0.27))
 
+    # Master Template Dadu (v0.8.0)
+    dice_id: StringProperty(name="ID Dadu", description="Slug unik skin dadu (mis. emerald_neon)", default="custom_dice")
+    dice_title: StringProperty(name="Nama Dadu", description="Nama tampilan dadu di Shop & Profil", default="Dadu Custom")
+    dice_show_pips: BoolProperty(name="Tampilkan Titik 1-6", default=True)
+
     # Fase 5: Paket DLC & Publish
     dlc_kind: EnumProperty(name="Kind", items=_KIND_ITEMS, default="pawn")
     dlc_id: StringProperty(name="ID Paket", default="")
