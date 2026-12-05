@@ -87,7 +87,7 @@ jobs:
             ${{ steps.build.outputs.legacy_zip }}
 
       - name: Publish GitHub Release (ZIP Siap Install di Blender)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.build.outputs.version }}
           name: Ludo3D DLC Tools v${{ steps.build.outputs.version }}
