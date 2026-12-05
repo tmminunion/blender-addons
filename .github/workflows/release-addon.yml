@@ -54,7 +54,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 >/dev/null
           mkdir -p /tmp/blender-${{ env.BLENDER_VERSION }}
-          curl -fSL -o /tmp/blender.tar.xz "https://download.blender.org/release/Blender4.2/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz"
+          for URL in \
+            "https://download.blender.org/release/Blender4.2/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz" \
+            "https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.2/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz" \
+            "https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz"; do
+            if curl -fSL --retry 2 -A "Ludo3D-CI/1.0" -o /tmp/blender.tar.xz "$URL"; then
+              break
+            fi
+          done
           tar -xf /tmp/blender.tar.xz -C /tmp/blender-${{ env.BLENDER_VERSION }} --strip-components=1
           rm -f /tmp/blender.tar.xz
 
