@@ -22,6 +22,23 @@ def _draw_report(layout, report_str):
         box.label(text=msg, icon=LEVEL_ICON.get(lvl, "DOT"))
 
 
+class LUDO3D_UL_catalog_item(bpy.types.UIList):
+    """Daftar pion / papan di katalog (mirip BlenderKit)."""
+
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        is_dlc = (item.source or "").lower().startswith("dlc")
+        ic = "WORLD" if is_dlc else "ASSET_MANAGER"
+        if self.layout_type in {"DEFAULT", "COMPACT"}:
+            row = layout.row(align=True)
+            row.label(text=item.name or item.item_id, icon=ic)
+            sub = row.row()
+            sub.alignment = "RIGHT"
+            sub.label(text=item.source or "")
+        elif self.layout_type == "GRID":
+            layout.alignment = "CENTER"
+            layout.label(text=item.name or item.item_id, icon=ic)
+
+
 class LUDO3D_PT_main(_Base, bpy.types.Panel):
     bl_label = "Ludo3D DLC Tools"
     bl_idname = "LUDO3D_PT_main"
@@ -39,10 +56,65 @@ class LUDO3D_PT_main(_Base, bpy.types.Panel):
         )
 
 
+class LUDO3D_PT_library(_Base, bpy.types.Panel):
+    bl_label = "Katalog Pion & Map (Template)"
+    bl_idname = "LUDO3D_PT_library"
+    bl_parent_id = "LUDO3D_PT_main"
+
+    def draw(self, context):
+        s = context.scene.ludo3d
+        col = self.layout.column(align=True)
+
+        pawns = context.scene.ludo3d_pawns
+        boards = context.scene.ludo3d_boards
+        btn_label = (
+            "Segarkan Katalog (%d Pion, %d Map)" % (len(pawns), len(boards))
+            if (len(pawns) or len(boards))
+            else "Muat Katalog Pion & Map"
+        )
+        col.operator("ludo3d.refresh_library", text=btn_label, icon="FILE_REFRESH")
+
+        col.separator()
+        row = col.row(align=True)
+        row.prop(s, "lib_tab", expand=True)
+
+        if s.lib_tab == "PAWNS":
+            col.template_list(
+                "LUDO3D_UL_catalog_item", "ludo3d_pawns_list",
+                context.scene, "ludo3d_pawns", s, "lib_pawn_index", rows=5,
+            )
+            if pawns and 0 <= s.lib_pawn_index < len(pawns):
+                it = pawns[s.lib_pawn_index]
+                box = col.box()
+                box.label(text="ID: %s (%s)" % (it.item_id, it.source), icon="OBJECT_DATAMODE")
+                if it.subtitle:
+                    box.label(text=it.subtitle)
+            row = col.row(align=True)
+            row.operator("ludo3d.import_catalog_pawn", text="Import ke Viewport", icon="IMPORT")
+            row.operator("ludo3d.save_as_new_id", text="Save As (ID Baru)", icon="DUPLICATE")
+        else:
+            col.template_list(
+                "LUDO3D_UL_catalog_item", "ludo3d_boards_list",
+                context.scene, "ludo3d_boards", s, "lib_board_index", rows=5,
+            )
+            if boards and 0 <= s.lib_board_index < len(boards):
+                it = boards[s.lib_board_index]
+                box = col.box()
+                box.label(text="ID: %s (%s)" % (it.item_id, it.source), icon="WORLD")
+                if it.subtitle:
+                    box.label(text=it.subtitle)
+            row = col.row(align=True)
+            row.operator("ludo3d.import_catalog_board", text="Muat Template 3D", icon="IMPORT")
+            row.operator("ludo3d.save_as_new_id", text="Save As (ID Baru)", icon="DUPLICATE")
+
+        _draw_report(self.layout, s.last_report)
+
+
 class LUDO3D_PT_mcp(_Base, bpy.types.Panel):
     bl_label = "MCP Bridge (Cloudflare)"
     bl_idname = "LUDO3D_PT_mcp"
     bl_parent_id = "LUDO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         col = self.layout.column(align=True)
@@ -65,6 +137,7 @@ class LUDO3D_PT_pawn(_Base, bpy.types.Panel):
     bl_label = "Pion / Karakter"
     bl_idname = "LUDO3D_PT_pawn"
     bl_parent_id = "LUDO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         s = context.scene.ludo3d

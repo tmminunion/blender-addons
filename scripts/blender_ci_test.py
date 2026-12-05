@@ -1,7 +1,7 @@
-"""Real Blender headless CI test for Ludo3D DLC Tools (including HTTP MCP Server).
+"""Real Blender headless CI test for Ludo3D DLC Tools (v0.4.0: Library, Save As, Export, MCP).
 
 Jalankan di GitHub Actions atau lokal dengan Blender 4.2+:
-    blender --background --factory-startup --python scripts/blender_ci_test.py -- exports/ludo3d_dlc_tools_v0.3.0_legacy.zip
+    blender --background --factory-startup --python scripts/blender_ci_test.py -- exports/ludo3d_dlc_tools_v0.4.0_legacy.zip
 """
 import json
 import os
@@ -35,6 +35,8 @@ def main():
     _, loaded_state = addon_utils.check(mod_name)
     assert loaded_state, f"Addon {mod_name} gagal diaktifkan di Blender"
     assert hasattr(bpy.context.scene, "ludo3d"), "Scene.ludo3d tidak terpasang"
+    assert hasattr(bpy.context.scene, "ludo3d_pawns"), "Scene.ludo3d_pawns tidak terpasang"
+    assert hasattr(bpy.context.scene, "ludo3d_boards"), "Scene.ludo3d_boards tidak terpasang"
     print("[CI OK] Addon terpasang & aktif di Blender asli!")
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -82,17 +84,28 @@ def main():
         assert os.path.isfile(out_zip) and os.path.getsize(out_zip) > 100
         print(f"[CI OK] Modul DLC Packager: ZIP + manifest sukses ({os.path.getsize(out_zip)} bytes)")
 
-        # 5) Test Built-in HTTP MCP Server
+        # 5) Test Modul D (v0.4.0 Katalog Preview 3D + Save As ID Baru)
+        import ludo3d_dlc_tools.operators.library as op_lib
+        with open(out_json, "r", encoding="utf-8") as fh:
+            board_data = json.load(fh)
+        op_lib.build_board_3d_preview(bpy.context, board_data)
+        preview_col = bpy.data.collections.get("LudoBoard_Preview")
+        assert preview_col is not None and len(preview_col.objects) >= 8, "LudoBoard_Preview gagal dibuat"
+
+        s.lib_tab = "BOARDS"
+        assert "FINISHED" in bpy.ops.ludo3d.save_as_new_id(new_id="ci_papan_remix", new_title="CI Papan Remix")
+        assert s.map_id == "ci_papan_remix" and s.dlc_id == "ci_papan_remix"
+        print(f"[CI OK] Katalog Preview 3D ({len(preview_col.objects)} objek) & Save As (ID Baru) lolos!")
+
+        # 6) Test Built-in HTTP MCP Server
         prefs.mcp_port = 19876
         prefs.mcp_token = "ci_secret_tok_123"
         assert "FINISHED" in bpy.ops.ludo3d.mcp_start()
         try:
-            # 5a) GET /health
             with urllib.request.urlopen("http://127.0.0.1:19876/health", timeout=5) as r:
                 hd = json.loads(r.read().decode("utf-8"))
                 assert hd.get("ok") is True and hd.get("mcp") == "ludo3d-blender-mcp"
 
-            # 5b) Unauthorized POST must return 401
             bad_req = urllib.request.Request(
                 "http://127.0.0.1:19876/mcp",
                 data=b'{"jsonrpc":"2.0","id":1,"method":"ping"}',
@@ -105,7 +118,6 @@ def main():
             except urllib.error.HTTPError as e:
                 assert e.code == 401
 
-            # 5c) Authorized initialize + tools/list via /t/<token>/mcp
             mcp_url = "http://127.0.0.1:19876/t/ci_secret_tok_123/mcp"
             for method in ("initialize", "tools/list"):
                 req = urllib.request.Request(
@@ -120,7 +132,6 @@ def main():
                     if method == "tools/list":
                         assert len(res["result"]["tools"]) == 7
 
-            # 5d) Authorized tools/call (blender_scene_info) — pump main-thread queue in headless mode
             import ludo3d_dlc_tools.mcp_server as m_srv
             call_box = {}
 
@@ -148,7 +159,7 @@ def main():
             bpy.ops.ludo3d.mcp_stop()
 
     bpy.ops.preferences.addon_disable(module=mod_name)
-    print("[CI OK] SEMUA PENGUJIAN BLENDER ASLI (v0.3.0 + MCP) LOLOS!")
+    print("[CI OK] SEMUA PENGUJIAN BLENDER ASLI (v0.4.0 + Katalog + MCP) LOLOS!")
 
 
 if __name__ == "__main__":

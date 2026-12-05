@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
 id = "ludo3d_dlc_tools"
-version = "0.3.0"
+version = "0.4.0"
 name = "Ludo3D DLC Tools"
-tagline = "Pion, papan 3D Ludo, 1-klik publish DLC & HTTP MCP Server bawaan (Cloudflare Tunnel)"
+tagline = "Katalog Pion & Map (BlenderKit), Save As remix, 1-klik publish DLC & HTTP MCP Server"
 maintainer = "nufat"
 type = "add-on"
 
@@ -11,5 +11,5 @@ blender_version_min = "4.2.0"
 license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]
-files = "Baca project 3d-ludo dan tulis hasil export (GLB/JSON/paket DLC)"
-network = "Menjalankan HTTP MCP Server lokal (127.0.0.1) & publish DLC ke 3D Ludo Studio / server DLC"
+files = "Baca project 3d-ludo, cache katalog aset, dan tulis hasil export (GLB/JSON/paket DLC)"
+network = "Unduh katalog pion/map dari 3D Ludo Studio & server DLC, publish DLC, dan jalankan HTTP MCP Server lokal"

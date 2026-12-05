@@ -20,6 +20,10 @@ except ImportError:
 _KIND_ITEMS = [(k, k, "") for k in DLC_KINDS]
 _CENTER_ITEMS = [(k, k.title(), "") for k in CENTER_STYLES]
 _YARD_ITEMS = [(k, k.title(), "") for k in YARD_DECOS]
+_LIB_TAB_ITEMS = [
+    ("PAWNS", "Pion / Karakter", "Daftar pion .glb bawaan & DLC"),
+    ("BOARDS", "Map / Papan", "Daftar papan 3D Ludo bawaan & DLC"),
+]
 _UNLOCK_ITEMS = [
     ("free", "Gratis (Free)", "Langsung terbuka untuk semua pemain"),
     ("shop", "Toko VP (Shop)", "Beli menggunakan VP di game"),
@@ -29,7 +33,21 @@ _UNLOCK_ITEMS = [
 ]
 
 
+class LUDO3D_PG_CatalogItem(bpy.types.PropertyGroup):
+    """Satu item aset (pion atau papan) di katalog BlenderKit-style."""
+    item_id: StringProperty(name="ID", default="")
+    name: StringProperty(name="Nama", default="")
+    source: StringProperty(name="Sumber", default="Built-in")
+    url: StringProperty(name="URL", default="")
+    subtitle: StringProperty(name="Info", default="")
+
+
 class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
+    # Fase 6 (v0.4.0): Katalog Aset (BlenderKit-style)
+    lib_tab: EnumProperty(name="Tab Katalog", items=_LIB_TAB_ITEMS, default="PAWNS")
+    lib_pawn_index: IntProperty(name="Indeks Pion", default=0)
+    lib_board_index: IntProperty(name="Indeks Papan", default=0)
+
     # Fase 3: Pion
     pawn_id: StringProperty(name="ID Pion", description="a-z, 0-9, _ (mis. juara_cyber)", default="")
     pawn_target_height: FloatProperty(

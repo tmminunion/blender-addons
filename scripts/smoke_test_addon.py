@@ -16,7 +16,7 @@ def make_bpy():
     mk = lambda n: type(n, (), {})
     bpy.types = types.SimpleNamespace(
         Panel=mk("Panel"), Operator=mk("Operator"), AddonPreferences=mk("AddonPreferences"),
-        PropertyGroup=mk("PropertyGroup"), Scene=mk("Scene"))
+        PropertyGroup=mk("PropertyGroup"), UIList=mk("UIList"), Scene=mk("Scene"))
     prop = lambda **kw: ("prop", kw)
     bpy.__path__ = []  # tandai sebagai paket agar `from bpy.props import ...` jalan
     bpy.props = types.ModuleType("bpy.props")
@@ -52,8 +52,9 @@ def main():
     n = len(bpy._reg)
     if n != len(mod._CLASSES):
         errs.append("register: %d kelas terdaftar, harap %d" % (n, len(mod._CLASSES)))
-    if not hasattr(bpy.types.Scene, "ludo3d"):
-        errs.append("Scene.ludo3d tidak terpasang")
+    for attr in ("ludo3d", "ludo3d_pawns", "ludo3d_boards"):
+        if not hasattr(bpy.types.Scene, attr):
+            errs.append("Scene.%s tidak terpasang" % attr)
 
     ids = {getattr(c, "bl_idname", None) for c in mod._CLASSES}
     for c in mod._CLASSES:
@@ -74,8 +75,9 @@ def main():
     mod.unregister()
     if bpy._reg:
         errs.append("unregister: %d kelas tersisa" % len(bpy._reg))
-    if hasattr(bpy.types.Scene, "ludo3d"):
-        errs.append("Scene.ludo3d tidak terhapus")
+    for attr in ("ludo3d", "ludo3d_pawns", "ludo3d_boards"):
+        if hasattr(bpy.types.Scene, attr):
+            errs.append("Scene.%s tidak terhapus" % attr)
 
     if errs:
         for e in errs:
