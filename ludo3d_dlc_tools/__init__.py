@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Ludo3D DLC Tools",
     "author": "nufat",
-    "version": (0, 8, 0),
+    "version": (0, 9, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar (N) > Ludo3D",
     "description": "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, Auto-Thumbnail PNG, 1-klik publish DLC & MCP",
@@ -55,6 +55,8 @@ def register():
     bpy.types.Scene.ludo3d_pawns = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
     bpy.types.Scene.ludo3d_boards = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
     bpy.types.Scene.ludo3d_studio_pawns = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
+    bpy.types.Scene.ludo3d_studio_maps = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
+    bpy.types.Scene.ludo3d_studio_dice = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
     bpy.types.Scene.ludo3d_studio_prefabs = bpy.props.CollectionProperty(type=properties.LUDO3D_PG_CatalogItem)
 
 
@@ -62,6 +64,8 @@ def unregister():
     mcp_server.RUNTIME.stop()
     previews.unregister()
     del bpy.types.Scene.ludo3d_studio_prefabs
+    del bpy.types.Scene.ludo3d_studio_dice
+    del bpy.types.Scene.ludo3d_studio_maps
     del bpy.types.Scene.ludo3d_studio_pawns
     del bpy.types.Scene.ludo3d_boards
     del bpy.types.Scene.ludo3d_pawns

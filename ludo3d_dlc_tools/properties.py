@@ -94,7 +94,7 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
     dlc_version: IntProperty(name="Versi", min=1, default=1)
     dlc_unlock_type: EnumProperty(name="Unlock", items=_UNLOCK_ITEMS, default="free")
     dlc_cost_vp: IntProperty(name="Harga VP", min=0, max=100000, default=0)
-    dlc_required: BoolProperty(name="Wajib unduh saat startup", default=False)
+    dlc_required: BoolProperty(name="Wajib unduh saat startup", default=True)
     dlc_file_path: StringProperty(
         name="File Aset", description="Path .glb (pion) atau .json (papan ludo)", subtype="FILE_PATH", default="")
     dlc_public_url: StringProperty(
@@ -102,12 +102,24 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
 
     confirm_overwrite: BoolProperty(name="Izinkan timpa file", default=False)
 
-    # Fase F (v0.6.0): Sinkronisasi 2 arah dengan 3D Ludo Studio
+    # Fase F (v0.6.0 -> v0.9.0): Sinkronisasi 2 arah Satu Pintu dengan 3D Ludo Studio
+    studio_tab: EnumProperty(
+        name="Kategori Studio",
+        items=[
+            ("PAWNS", "Pion", "Tarik & remix pion .glb dari Studio"),
+            ("MAPS", "Map", "Tarik & remix papan Ludo 3D 1:1 dari Studio"),
+            ("DICE", "Dadu", "Tarik & remix skin dadu 3D dari Studio"),
+            ("PREFABS", "Prefab", "Tarik prefab prop dari Studio"),
+        ],
+        default="PAWNS",
+    )
     studio_pawn_index: IntProperty(name="Indeks Pion Studio", default=0)
+    studio_map_index: IntProperty(name="Indeks Map Studio", default=0)
+    studio_dice_index: IntProperty(name="Indeks Dadu Studio", default=0)
     studio_prefab_index: IntProperty(name="Indeks Prefab Studio", default=0)
     studio_auto_publish: BoolProperty(
-        name="Publish otomatis bila lolos validasi",
-        description="Jika aktif, Kirim ke Studio akan langsung publish ke GitHub & Server DLC setelah lolos validasi",
-        default=False,
+        name="Publish otomatis ke Game (via Studio)",
+        description="Jika aktif, Kirim ke Studio otomatis upload CDN & terbitkan ke Server DLC Game setelah lolos validasi",
+        default=True,
     )
     studio_sync_report: StringProperty(name="Laporan Studio", default="")

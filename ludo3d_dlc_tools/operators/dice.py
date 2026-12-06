@@ -229,14 +229,17 @@ def build_dice_master_template(
 
 
 def _find_dice_body_and_pip_mats(context):
-    body_mat = bpy.data.materials.get(BODY_MAT_NAME)
-    pip_mat = bpy.data.materials.get(PIP_MAT_NAME)
     obj = bpy.data.objects.get(DICE_OBJ_NAME) or context.active_object
+    body_mat = None
+    pip_mat = None
     if obj and obj.type == "MESH" and obj.data.materials:
-        if body_mat is None:
-            body_mat = obj.data.materials[0]
-        if pip_mat is None and len(obj.data.materials) > 1:
+        body_mat = obj.data.materials[0]
+        if len(obj.data.materials) > 1:
             pip_mat = obj.data.materials[1]
+    if body_mat is None:
+        body_mat = bpy.data.materials.get(BODY_MAT_NAME)
+    if pip_mat is None:
+        pip_mat = bpy.data.materials.get(PIP_MAT_NAME)
     return obj, body_mat, pip_mat
 
 

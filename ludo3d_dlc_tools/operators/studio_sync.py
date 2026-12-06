@@ -1,13 +1,16 @@
-"""operators/studio_sync.py — Fase F: Tarik dari Studio (pion/prefab) & Kirim ke Studio (export + validasi)."""
+"""operators/studio_sync.py — Fase F -> v0.9.0: Satu Pintu 3D Ludo Studio (Tarik & Kirim Pion, Map 1:1, Dadu, Prefab)."""
 import json
 import math
 import os
 import re
+import tempfile
 
 import bpy
 
 from .. import preferences
-from ..utils import dlc_client
+from ..utils import board_preview_3d, dlc_client, ludo_board
+from . import dice as op_dice
+from . import dlc as op_dlc
 
 
 def _slugify(raw):
@@ -38,7 +41,7 @@ def _export_dir(context):
 class LUDO3D_OT_studio_pull_catalog(bpy.types.Operator):
     bl_idname = "ludo3d.studio_pull_catalog"
     bl_label = "Tarik Katalog dari Studio"
-    bl_description = "Ambil daftar pion & prefab terbaru dari 3D Ludo Studio (/api/assets/catalog)"
+    bl_description = "Ambil daftar Pion, Map Ludo, Dadu, dan Prefab terbaru dari 3D Ludo Studio (satu pintu)"
 
     def execute(self, context):
         studio_url = preferences.resolve_studio_url(context)
@@ -49,15 +52,32 @@ class LUDO3D_OT_studio_pull_catalog(bpy.types.Operator):
             return {"CANCELLED"}
 
         pawns_col = context.scene.ludo3d_studio_pawns
+        maps_col = context.scene.ludo3d_studio_maps
+        dice_col = context.scene.ludo3d_studio_dice
         pawns_col.clear()
+        maps_col.clear()
+        dice_col.clear()
+
         for a in assets:
-            if a.get("kind") != "pawn" or not a.get("url"):
+            url = str(a.get("url") or "").strip()
+            if not url:
                 continue
-            item = pawns_col.add()
+            kind = str(a.get("kind") or "").strip().lower()
+            target = None
+            if kind == "pawn":
+                target = pawns_col
+            elif kind == "ludo":
+                target = maps_col
+            elif kind == "dice":
+                target = dice_col
+            if target is None:
+                continue
+            item = target.add()
             item.item_id = str(a.get("id", ""))
             item.name = str(a.get("title") or item.item_id)
             item.source = "Studio v%s" % a.get("version", 1)
-            item.url = str(a.get("url", ""))
+            item.url = url
+            item.subtitle = str(a.get("description") or "")
 
         prefabs_col = context.scene.ludo3d_studio_prefabs
         prefabs_col.clear()
@@ -68,7 +88,9 @@ class LUDO3D_OT_studio_pull_catalog(bpy.types.Operator):
             item.source = "%d prop" % len(pf.get("props") or [])
             item.url = str(pf.get("url", ""))
 
-        msg = "Katalog Studio ditarik: %d pion, %d prefab" % (len(pawns_col), len(prefabs_col))
+        msg = "Katalog Studio: %d pion, %d map, %d dadu, %d prefab" % (
+            len(pawns_col), len(maps_col), len(dice_col), len(prefabs_col)
+        )
         context.scene.ludo3d.studio_sync_report = "OK|" + msg
         self.report({"INFO"}, msg)
         return {"FINISHED"}
@@ -107,6 +129,139 @@ class LUDO3D_OT_studio_pull_pawn(bpy.types.Operator):
         s.dlc_title = item.name
         s.dlc_file_path = dest
         msg = "Pion '%s' diimpor dari Studio" % item.name
+        s.studio_sync_report = "OK|" + msg
+        self.report({"INFO"}, msg)
+        return {"FINISHED"}
+
+
+class LUDO3D_OT_studio_pull_map(bpy.types.Operator):
+    bl_idname = "ludo3d.studio_pull_map"
+    bl_label = "Tarik Map 1:1 ke Viewport"
+    bl_description = "Unduh JSON map Ludo terpilih dari Studio, isi palet warna, dan bangun papan 3D 1:1 di viewport"
+
+    def execute(self, context):
+        s = context.scene.ludo3d
+        maps = context.scene.ludo3d_studio_maps
+        idx = s.studio_map_index
+        if idx < 0 or idx >= len(maps):
+            self.report({"WARNING"}, "Tarik katalog dulu lalu pilih 1 map.")
+            return {"CANCELLED"}
+        item = maps[idx]
+        if not item.url:
+            self.report({"ERROR"}, "URL map kosong.")
+            return {"CANCELLED"}
+
+        cache_dir = os.path.join(_export_dir(context), "_studio_cache")
+        dest = os.path.join(cache_dir, "map_" + item.item_id + ".json")
+        try:
+            dlc_client.download_asset_file(item.url, dest)
+            with open(dest, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except Exception as exc:
+            s.studio_sync_report = "ERROR|Gagal tarik map: %s" % exc
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+
+        b = data.get("board") or {}
+        env = data.get("environment") or {}
+        s.map_id = str(data.get("id") or item.item_id)
+        s.map_title = str(data.get("title") or item.name)
+        cs = str(b.get("center_style") or "").strip().lower()
+        if cs in ludo_board.CENTER_STYLES:
+            s.map_center_style = cs
+        yd = str(b.get("yard_deco") or "none").strip().lower() or "none"
+        if yd in ludo_board.YARD_DECOS:
+            s.map_yard_deco = yd
+        if b.get("yard_elevation") is not None:
+            s.map_yard_elevation = float(b["yard_elevation"])
+        if b.get("home_step_rise") is not None:
+            s.map_home_step_rise = float(b["home_step_rise"])
+
+        s.map_frame_color = ludo_board.hex_to_rgb(b.get("frame_color"), s.map_frame_color)
+        s.map_trim_color = ludo_board.hex_to_rgb(b.get("trim_color"), s.map_trim_color)
+        s.map_tile_color = ludo_board.hex_to_rgb(b.get("tile_color"), s.map_tile_color)
+        s.map_tile_alt_color = ludo_board.hex_to_rgb(b.get("tile_alt_color"), s.map_tile_alt_color)
+        s.map_center_color = ludo_board.hex_to_rgb(b.get("center_color"), s.map_center_color)
+        s.map_sky_top = ludo_board.hex_to_rgb(env.get("sky_top"), s.map_sky_top)
+        s.map_sky_horizon = ludo_board.hex_to_rgb(env.get("sky_horizon"), s.map_sky_horizon)
+
+        tcols = b.get("team_colors") or []
+        if len(tcols) >= 4:
+            s.map_team_0 = ludo_board.hex_to_rgb(tcols[0], s.map_team_0)
+            s.map_team_1 = ludo_board.hex_to_rgb(tcols[1], s.map_team_1)
+            s.map_team_2 = ludo_board.hex_to_rgb(tcols[2], s.map_team_2)
+            s.map_team_3 = ludo_board.hex_to_rgb(tcols[3], s.map_team_3)
+
+        try:
+            board_preview_3d.build_board_3d_preview(context, data)
+        except Exception as exc:
+            s.studio_sync_report = "ERROR|Gagal bangun preview papan 1:1: %s" % exc
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+
+        s.dlc_kind = "ludo"
+        s.dlc_id = s.map_id
+        s.dlc_title = s.map_title
+        s.dlc_file_path = dest
+        msg = "Map 1:1 '%s' ditarik dari Studio! Ubah warna/prop lalu klik Kirim ke Studio." % s.map_title
+        s.studio_sync_report = "OK|" + msg
+        self.report({"INFO"}, msg)
+        return {"FINISHED"}
+
+
+class LUDO3D_OT_studio_pull_dice(bpy.types.Operator):
+    bl_idname = "ludo3d.studio_pull_dice"
+    bl_label = "Tarik Dadu ke Viewport"
+    bl_description = "Unduh skin dadu (gambar/JSON) dari Studio dan tampilkan di Master Template Dadu 3D"
+
+    def execute(self, context):
+        s = context.scene.ludo3d
+        dice_items = context.scene.ludo3d_studio_dice
+        idx = s.studio_dice_index
+        if idx < 0 or idx >= len(dice_items):
+            self.report({"WARNING"}, "Tarik katalog dulu lalu pilih 1 dadu.")
+            return {"CANCELLED"}
+        item = dice_items[idx]
+        if not item.url:
+            self.report({"ERROR"}, "URL dadu kosong.")
+            return {"CANCELLED"}
+
+        cache_dir = os.path.join(_export_dir(context), "_studio_cache")
+        lower_url = item.url.lower().split("?", 1)[0]
+        is_json = lower_url.endswith(".json")
+        ext = ".json" if is_json else (".jpg" if lower_url.endswith((".jpg", ".jpeg")) else ".png")
+        dest = os.path.join(cache_dir, "dice_" + item.item_id + ext)
+        try:
+            dlc_client.download_asset_file(item.url, dest)
+            if is_json:
+                with open(dest, "r", encoding="utf-8") as fh:
+                    cfg = json.load(fh)
+                op_dice.build_dice_master_template(
+                    context,
+                    base_color=cfg.get("base_color", "#f2f5fb"),
+                    pip_color=cfg.get("pip_color", "#1f2433"),
+                    metallic=float(cfg.get("metallic", 0.08)),
+                    roughness=float(cfg.get("roughness", 0.32)),
+                    emission=float(cfg.get("emission_energy", 0.0)),
+                    pip_emission=float(cfg.get("pip_emission", 0.0)),
+                    show_pips=bool(cfg.get("show_pips", True)),
+                )
+                s.dice_show_pips = bool(cfg.get("show_pips", True))
+            else:
+                op_dice.build_dice_master_template(context, image_path=dest, show_pips=True)
+                s.dice_show_pips = True
+        except Exception as exc:
+            s.studio_sync_report = "ERROR|Gagal tarik dadu: %s" % exc
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+
+        s.dice_id = item.item_id
+        s.dice_title = item.name
+        s.dlc_kind = "dice"
+        s.dlc_id = item.item_id
+        s.dlc_title = item.name
+        s.dlc_file_path = dest
+        msg = "Dadu '%s' dimuat ke Master Template!" % item.name
         s.studio_sync_report = "OK|" + msg
         self.report({"INFO"}, msg)
         return {"FINISHED"}
@@ -155,11 +310,10 @@ class LUDO3D_OT_studio_pull_prefab(bpy.types.Operator):
             pos = pr.get("pos") or [0, 0, 0]
             sc = pr.get("scale") or [1, 1, 1]
             rot_y = float(pr.get("rot_y") or 0.0)
-            # Konversi koordinat Godot/Three.js (X, Y-up, Z) -> Blender (X, -Z, Y-up)
             bx, by, bz = float(pos[0]), -float(pos[2]), float(pos[1])
             sx, sy, sz = float(sc[0]), float(sc[2]), float(sc[1])
 
-            if ptype == "cylinder" or ptype == "island":
+            if ptype in ("cylinder", "island"):
                 bpy.ops.mesh.primitive_cylinder_add(radius=0.5, depth=1.0, location=(bx, by, bz))
             elif ptype == "cone":
                 bpy.ops.mesh.primitive_cone_add(radius1=0.5, depth=1.0, location=(bx, by, bz))
@@ -196,8 +350,8 @@ class LUDO3D_OT_studio_pull_prefab(bpy.types.Operator):
 
 class LUDO3D_OT_studio_send(bpy.types.Operator):
     bl_idname = "ludo3d.studio_send"
-    bl_label = "Kirim ke Studio (Export + Validasi)"
-    bl_description = "Export aset aktif, jalankan validator server Studio, lalu publish otomatis bila lolos"
+    bl_label = "Kirim & Publish ke Game (via Studio)"
+    bl_description = "Satu pintu: auto-export Pion/Map/Dadu dari viewport, validasi di Studio, lalu terbitkan langsung ke Server DLC Game"
 
     def execute(self, context):
         s = context.scene.ludo3d
@@ -210,11 +364,14 @@ class LUDO3D_OT_studio_send(bpy.types.Operator):
             return {"CANCELLED"}
 
         kind = (s.dlc_kind or "pawn").strip().lower()
-        slug = _slugify(s.dlc_id or s.pawn_id or s.map_id or "aset_blender")
+        slug = _slugify(s.dlc_id or (s.dice_id if kind == "dice" else (s.map_id if kind == "ludo" else s.pawn_id)) or "aset_blender")
         if len(slug) < 2:
             slug = "aset_blender"
+        title = (s.dlc_title or (s.dice_title if kind == "dice" else (s.map_title if kind == "ludo" else "")) or slug.replace("_", " ").title()).strip()
 
         out_dir = _export_dir(context)
+        file_path = ""
+
         if kind == "pawn":
             file_path = os.path.join(out_dir, slug + ".glb")
             try:
@@ -229,6 +386,35 @@ class LUDO3D_OT_studio_send(bpy.types.Operator):
                 self.report({"ERROR"}, str(exc))
                 return {"CANCELLED"}
             s.dlc_file_path = file_path
+
+        elif kind == "dice":
+            try:
+                file_path, _mode, title = op_dice.export_dice_from_scene(
+                    context, slug, title, show_pips=bool(s.dice_show_pips)
+                )
+            except Exception as exc:
+                s.studio_sync_report = "ERROR|Export Dadu gagal: %s" % exc
+                self.report({"ERROR"}, str(exc))
+                return {"CANCELLED"}
+            s.dice_id = slug
+            s.dice_title = title
+            s.dlc_file_path = file_path
+            dice_obj = bpy.data.objects.get(op_dice.DICE_OBJ_NAME)
+            if dice_obj:
+                bpy.ops.object.select_all(action="DESELECT")
+                dice_obj.select_set(True)
+                context.view_layer.objects.active = dice_obj
+
+        elif kind == "ludo":
+            s.map_id = slug
+            s.map_title = title
+            res_exp = bpy.ops.ludo3d.export_ludo_board()
+            if "FINISHED" not in res_exp:
+                s.studio_sync_report = "ERROR|Export Papan Ludo gagal. Pastikan palet/ID papan valid."
+                self.report({"ERROR"}, "Export Papan Ludo gagal.")
+                return {"CANCELLED"}
+            file_path = bpy.path.abspath(s.dlc_file_path) if s.dlc_file_path else os.path.join(out_dir, "ludo", slug + ".json")
+
         else:
             file_path = bpy.path.abspath(s.dlc_file_path) if s.dlc_file_path else ""
             if not file_path or not os.path.isfile(file_path):
@@ -259,24 +445,35 @@ class LUDO3D_OT_studio_send(bpy.types.Operator):
         if not s.studio_auto_publish:
             lines.insert(0, "OK|Lolos validasi Studio (v%s siap publish)" % val.get("nextVersion", 1))
             s.studio_sync_report = "\n".join(lines)
-            self.report({"INFO"}, "Lolos validasi Studio! Aktifkan 'Publish otomatis' untuk langsung merilis.")
+            self.report({"INFO"}, "Lolos validasi Studio! Aktifkan 'Publish otomatis' untuk langsung masuk ke game.")
             return {"FINISHED"}
 
+        # Pastikan map & dadu default required=true agar langsung terunduh otomatis di game
+        req_flag = True if kind in ("ludo", "dice") else bool(s.dlc_required)
         meta = {
             "id": slug,
-            "title": (s.dlc_title or val.get("suggestedTitle") or slug).strip(),
+            "title": title,
             "description": (s.dlc_description or val.get("suggestedDesc") or "").strip(),
             "version": int(val.get("nextVersion") or s.dlc_version or 1),
             "unlock_type": s.dlc_unlock_type or "free",
             "cost_vp": int(s.dlc_cost_vp or 0),
-            "required": "true" if s.dlc_required else "false",
+            "required": "true" if req_flag else "false",
             "active": "true",
         }
+
         try:
-            res = dlc_client.publish_via_studio_api(studio_url, pin, kind, meta, file_path)
-            lines.insert(0, "OK|LIVE v%s: %s" % (res.get("version"), res.get("url")))
+            with tempfile.TemporaryDirectory() as td:
+                thumb_png = None
+                try:
+                    thumb_png = op_dlc.render_auto_thumbnail(
+                        context, os.path.join(td, slug + ".png"), width=256, height=256, transparent=(kind != "ludo")
+                    )
+                except Exception:
+                    thumb_png = None
+                res = dlc_client.publish_via_studio_api(studio_url, pin, kind, meta, file_path, thumb_path=thumb_png)
+            lines.insert(0, "OK|LIVE di Game (%s v%s): %s" % (kind, res.get("version"), slug))
             s.studio_sync_report = "\n".join(lines)
-            self.report({"INFO"}, "Berhasil kirim & publish %s v%s ke Studio!" % (slug, res.get("version")))
+            self.report({"INFO"}, "LIVE di Game! %s (%s) v%s berhasil terbit via Studio." % (title, kind, res.get("version")))
             return {"FINISHED"}
         except Exception as exc:
             lines.insert(0, "ERROR|Publish gagal: %s" % exc)
@@ -288,6 +485,8 @@ class LUDO3D_OT_studio_send(bpy.types.Operator):
 CLASSES = (
     LUDO3D_OT_studio_pull_catalog,
     LUDO3D_OT_studio_pull_pawn,
+    LUDO3D_OT_studio_pull_map,
+    LUDO3D_OT_studio_pull_dice,
     LUDO3D_OT_studio_pull_prefab,
     LUDO3D_OT_studio_send,
 )

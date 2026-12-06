@@ -57,9 +57,10 @@ class LUDO3D_PT_main(_Base, bpy.types.Panel):
 
 
 class LUDO3D_PT_library(_Base, bpy.types.Panel):
-    bl_label = "Katalog Pion & Map (Template)"
+    bl_label = "Katalog Lokal (Project Godot)"
     bl_idname = "LUDO3D_PT_library"
     bl_parent_id = "LUDO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         s = context.scene.ludo3d
@@ -305,36 +306,63 @@ class LUDO3D_PT_project(_Base, bpy.types.Panel):
 
 
 class LUDO3D_PT_studio_sync(_Base, bpy.types.Panel):
-    bl_label = "Sinkronisasi Studio (Tarik & Kirim)"
+    bl_label = "3D Ludo Studio (Satu Pintu)"
     bl_idname = "LUDO3D_PT_studio_sync"
     bl_parent_id = "LUDO3D_PT_main"
 
     def draw(self, context):
         s = context.scene.ludo3d
+        sc = context.scene
         col = self.layout.column(align=True)
-        col.operator("ludo3d.studio_pull_catalog", icon="FILE_REFRESH")
 
-        col.separator()
-        col.label(text="Tarik Pion dari Studio (%d)" % len(context.scene.ludo3d_studio_pawns), icon="IMPORT")
-        col.template_list(
-            "LUDO3D_UL_catalog_item", "studio_pawns",
-            context.scene, "ludo3d_studio_pawns", s, "studio_pawn_index", rows=3,
+        total_str = "%d Pion | %d Map | %d Dadu" % (
+            len(sc.ludo3d_studio_pawns), len(sc.ludo3d_studio_maps), len(sc.ludo3d_studio_dice)
         )
-        col.operator("ludo3d.studio_pull_pawn", icon="MESH_MONKEY")
-
-        col.separator()
-        col.label(text="Tarik Prefab dari Studio (%d)" % len(context.scene.ludo3d_studio_prefabs), icon="GROUP")
-        col.template_list(
-            "LUDO3D_UL_catalog_item", "studio_prefabs",
-            context.scene, "ludo3d_studio_prefabs", s, "studio_prefab_index", rows=3,
+        has_any = len(sc.ludo3d_studio_pawns) or len(sc.ludo3d_studio_maps) or len(sc.ludo3d_studio_dice)
+        col.operator(
+            "ludo3d.studio_pull_catalog",
+            text=("Segarkan Studio (" + total_str + ")") if has_any else "Tarik Katalog dari Studio",
+            icon="FILE_REFRESH",
         )
-        col.operator("ludo3d.studio_pull_prefab", icon="OUTLINER_COLLECTION")
 
         col.separator()
-        col.label(text="Kirim ke Studio (Export + Validasi)", icon="EXPORT")
-        col.prop(s, "dlc_kind")
-        col.prop(s, "dlc_id")
-        col.prop(s, "studio_auto_publish")
-        col.operator("ludo3d.studio_send", icon="CHECKMARK")
+        row = col.row(align=True)
+        row.prop(s, "studio_tab", expand=True)
+
+        if s.studio_tab == "PAWNS":
+            col.template_list(
+                "LUDO3D_UL_catalog_item", "studio_pawns",
+                sc, "ludo3d_studio_pawns", s, "studio_pawn_index", rows=4,
+            )
+            col.operator("ludo3d.studio_pull_pawn", text="Tarik Pion ke Viewport", icon="MESH_MONKEY")
+        elif s.studio_tab == "MAPS":
+            col.template_list(
+                "LUDO3D_UL_catalog_item", "studio_maps",
+                sc, "ludo3d_studio_maps", s, "studio_map_index", rows=4,
+            )
+            col.operator("ludo3d.studio_pull_map", text="Tarik Map 1:1 ke Viewport", icon="WORLD")
+        elif s.studio_tab == "DICE":
+            col.template_list(
+                "LUDO3D_UL_catalog_item", "studio_dice",
+                sc, "ludo3d_studio_dice", s, "studio_dice_index", rows=4,
+            )
+            row_d = col.row(align=True)
+            row_d.operator("ludo3d.studio_pull_dice", text="Tarik Dadu ke Viewport", icon="MESH_CUBE")
+            row_d.operator("ludo3d.create_dice_template", text="Master Baru", icon="ADD")
+        else:
+            col.template_list(
+                "LUDO3D_UL_catalog_item", "studio_prefabs",
+                sc, "ludo3d_studio_prefabs", s, "studio_prefab_index", rows=4,
+            )
+            col.operator("ludo3d.studio_pull_prefab", text="Tarik Prefab ke Viewport", icon="OUTLINER_COLLECTION")
+
+        col.separator()
+        box = col.box()
+        box.label(text="Kirim & Publish ke Game (via Studio)", icon="EXPORT")
+        box.prop(s, "dlc_kind")
+        box.prop(s, "dlc_id")
+        box.prop(s, "dlc_title")
+        box.prop(s, "studio_auto_publish")
+        box.operator("ludo3d.studio_send", text="Kirim & Publish ke Game", icon="CHECKMARK")
 
         _draw_report(self.layout, s.studio_sync_report)
