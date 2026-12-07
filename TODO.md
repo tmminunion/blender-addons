@@ -95,6 +95,11 @@ Tujuan: aset pion & papan tampil sebagai grid thumbnail besar di tengah layar, b
 - [x] Perbaiki bug `publish_via_studio_api()` yang menimpa `kind="dice"` menjadi `"pawn"` & dukung autentikasi `X-Admin-Key` + parameter `qa_status` (`review`/`published`/`draft`) + unlock `rank`
 - [x] Naikkan versi ke `0.9.1`, jalankan `test_utils.py` + `smoke_test_addon.py`, dan build `exports/ludo3d_dlc_tools_v0.9.1.zip`
 
+## Fase 9 — v0.9.2: Auto-Bake Material BlenderKit / Prosedural untuk Dadu 3D (Selesai)
+- [x] Tambah `_find_upstream_image()` rekursif (menembus `Mix Color`, `Hue/Sat`, `ColorRamp`, dan `ShaderNodeGroup` BlenderKit) di `operators/dice.py`
+- [x] Tambah `_bake_material_to_png()` (Auto-Bake Cycles CPU `512×512` PNG via plane UV penuh + cleanup otomatis) untuk material prosedural & node campuran BlenderKit, dengan fallback otomatis ke gambar upstream bila Cycles bake tidak tersedia
+- [x] Rilis `exports/ludo3d_dlc_tools_v0.9.2.zip` + tag `v0.9.2`
+
 ## Catatan / Backlog
 - [ ] Preset ekspor khusus map besar (batas ukuran file DLC)
 - [ ] Batch export banyak pion sekaligus

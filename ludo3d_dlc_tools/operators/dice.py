@@ -306,6 +306,127 @@ def _find_dice_body_and_pip_mats(context):
     return obj, body_mat, pip_mat
 
 
+def _find_upstream_image(socket, visited=None):
+    """Telusuri node tree secara rekursif (termasuk Node Group BlenderKit) untuk mencari TEX_IMAGE."""
+    if socket is None or not getattr(socket, "is_linked", False):
+        return None
+    if visited is None:
+        visited = set()
+    for link in socket.links:
+        node = link.from_node
+        if node is None or id(node) in visited:
+            continue
+        visited.add(id(node))
+        if node.type == "TEX_IMAGE" and getattr(node, "image", None) is not None:
+            return node.image
+        if node.type == "GROUP" and getattr(node, "node_tree", None) is not None:
+            for gn in node.node_tree.nodes:
+                if gn.type == "TEX_IMAGE" and getattr(gn, "image", None) is not None:
+                    return gn.image
+        for inp in getattr(node, "inputs", ()):
+            found = _find_upstream_image(inp, visited)
+            if found is not None:
+                return found
+    return None
+
+
+def _bake_material_to_png(context, mat, out_path, size=512, emit_only=False):
+    """Auto-bake material prosedural / BlenderKit menjadi tekstur PNG 512x512 siap pakai di Godot."""
+    if mat is None or not mat.use_nodes or not mat.node_tree:
+        return False
+
+    scene = context.scene
+    prev_engine = scene.render.engine
+    prev_active = context.view_layer.objects.active
+    prev_selected = [o for o in context.selected_objects]
+    prev_mode = context.mode
+
+    nt = mat.node_tree
+    prev_active_node = nt.nodes.active
+    bake_img = None
+    bake_node = None
+    plane_obj = None
+    plane_mesh = None
+
+    try:
+        if prev_mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+
+        # Buat plane 1x1 sementara ber-UV penuh agar tekstur tileable/prosedural BlenderKit ter-bake rata
+        plane_mesh = bpy.data.meshes.new("__LudoDiceBakeMesh__")
+        bm = bmesh.new()
+        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.75)
+        bm.to_mesh(plane_mesh)
+        bm.free()
+
+        uv_layer = plane_mesh.uv_layers.new(name="UVMap")
+        for poly in plane_mesh.polygons:
+            for li in poly.loop_indices:
+                co = plane_mesh.vertices[plane_mesh.loops[li].vertex_index].co
+                uv_layer.data[li].uv = ((co.x / 1.5) + 0.5, (co.y / 1.5) + 0.5)
+
+        plane_mesh.materials.append(mat)
+        plane_obj = bpy.data.objects.new("__LudoDiceBakePlane__", plane_mesh)
+        scene.collection.objects.link(plane_obj)
+
+        bpy.ops.object.select_all(action="DESELECT")
+        plane_obj.select_set(True)
+        context.view_layer.objects.active = plane_obj
+
+        bake_img = bpy.data.images.new(name="__LudoDiceBakeImg__", width=size, height=size, alpha=False)
+        bake_node = nt.nodes.new("ShaderNodeTexImage")
+        bake_node.name = "__LudoDiceBakeTarget__"
+        bake_node.image = bake_img
+        bake_node.select = True
+        nt.nodes.active = bake_node
+
+        scene.render.engine = "CYCLES"
+        if hasattr(scene, "cycles"):
+            scene.cycles.device = "CPU"
+            scene.cycles.samples = 16
+            if hasattr(scene.cycles, "use_denoising"):
+                scene.cycles.use_denoising = False
+
+        if emit_only:
+            bpy.ops.object.bake(type="EMIT", use_clear=True, margin=4)
+        else:
+            bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, use_clear=True, margin=4)
+
+        bake_img.filepath_raw = out_path
+        bake_img.file_format = "PNG"
+        bake_img.save()
+        return os.path.isfile(out_path) and os.path.getsize(out_path) > 64
+    except Exception:
+        return False
+    finally:
+        try:
+            if bake_node is not None and bake_node.name in nt.nodes:
+                nt.nodes.remove(bake_node)
+            if prev_active_node is not None and prev_active_node.name in nt.nodes:
+                nt.nodes.active = prev_active_node
+        except Exception:
+            pass
+        try:
+            if plane_obj is not None:
+                bpy.data.objects.remove(plane_obj, do_unlink=True)
+            if plane_mesh is not None:
+                bpy.data.meshes.remove(plane_mesh, do_unlink=True)
+            if bake_img is not None:
+                bpy.data.images.remove(bake_img, do_unlink=True)
+        except Exception:
+            pass
+        try:
+            scene.render.engine = prev_engine
+            bpy.ops.object.select_all(action="DESELECT")
+            for o in prev_selected:
+                if o and o.name in bpy.data.objects:
+                    o.select_set(True)
+            if prev_active and prev_active.name in bpy.data.objects:
+                context.view_layer.objects.active = prev_active
+        except Exception:
+            pass
+
+
 def _read_bsdf_props(mat):
     out = {
         "color": "#f2f5fb",
@@ -313,6 +434,9 @@ def _read_bsdf_props(mat):
         "roughness": 0.32,
         "emission": 0.0,
         "image": None,
+        "upstream_image": None,
+        "needs_bake": False,
+        "emit_only": False,
     }
     if mat is None or not mat.use_nodes or not mat.node_tree:
         return out
@@ -329,11 +453,34 @@ def _read_bsdf_props(mat):
             src = bc_inp.links[0].from_node
             if src.type == "TEX_IMAGE" and src.image is not None:
                 out["image"] = src.image
+            else:
+                # Node campuran / ColorRamp / Mix / Prosedural / BlenderKit Node Group -> perlu Auto-Bake!
+                out["needs_bake"] = True
+                out["upstream_image"] = _find_upstream_image(bc_inp)
+    else:
+        # Material tanpa Principled BSDF langsung (mis. BlenderKit Node Group / Mix Shader / Emission)
+        out_node = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+        surf_inp = out_node.inputs.get("Surface") if out_node else None
+        if surf_inp and surf_inp.is_linked:
+            src = surf_inp.links[0].from_node
+            out["needs_bake"] = True
+            out["emit_only"] = (src.type == "EMISSION")
+            out["upstream_image"] = _find_upstream_image(surf_inp)
     return out
 
 
+def _save_image_to_png(img, out_path):
+    src_fp = bpy.path.abspath(img.filepath) if img.filepath else ""
+    if src_fp and os.path.isfile(src_fp) and src_fp.lower().endswith(".png"):
+        shutil.copyfile(src_fp, out_path)
+    else:
+        img.filepath_raw = out_path
+        img.file_format = "PNG"
+        img.save()
+
+
 def export_dice_from_scene(context, dice_id, dice_title="", show_pips=True):
-    """Export dadu dari Master Template ke exports/dice/<id>.png (jika pakai gambar) atau <id>.json (material)."""
+    """Export dadu dari Master Template ke exports/dice/<id>.png (gambar / auto-bake BlenderKit) atau <id>.json."""
     did = naming.sanitize_id(dice_id)
     if not did:
         raise ValueError("ID dadu wajib diisi (huruf kecil/angka/underscore).")
@@ -349,20 +496,22 @@ def export_dice_from_scene(context, dice_id, dice_title="", show_pips=True):
     os.makedirs(out_dir, exist_ok=True)
     title = (dice_title or "").strip() or did.replace("_", " ").title()
 
-    # Jika memakai Image Texture pada BodyMat -> export gambar PNG langsung (kompatibel 100% LudoCatalog)
+    # 1) Jika memakai Image Texture langsung pada BodyMat -> export PNG langsung
     if body_info["image"] is not None:
-        img = body_info["image"]
         out_path = os.path.join(out_dir, did + ".png")
-        src_fp = bpy.path.abspath(img.filepath) if img.filepath else ""
-        if src_fp and os.path.isfile(src_fp) and src_fp.lower().endswith(".png"):
-            shutil.copyfile(src_fp, out_path)
-        else:
-            img.filepath_raw = out_path
-            img.file_format = "PNG"
-            img.save()
+        _save_image_to_png(body_info["image"], out_path)
         return out_path, "image", title
 
-    # Jika mode material/warna -> export JSON config dadu 1:1 LudoCatalog
+    # 2) Jika memakai material BlenderKit / Prosedural / Node Group -> Auto-Bake 512x512 PNG!
+    if body_info["needs_bake"]:
+        out_path = os.path.join(out_dir, did + ".png")
+        if _bake_material_to_png(context, body_mat, out_path, size=512, emit_only=body_info["emit_only"]):
+            return out_path, "baked_png", title
+        if body_info["upstream_image"] is not None:
+            _save_image_to_png(body_info["upstream_image"], out_path)
+            return out_path, "image", title
+
+    # 3) Jika mode material/warna standar -> export JSON config dadu 1:1 LudoCatalog
     payload = {
         "id": did,
         "title": title,
