@@ -90,16 +90,21 @@ jobs:
         with:
           name: release-dist
           path: dist
-      - name: Buat release
+      - name: Buat atau perbarui release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt \
-            --repo "$REPO" --verify-tag --generate-notes --title "Ludo3D DLC Tools $TAG" \
-            --notes "Pasang: Blender 4.2+ > Edit > Preferences > Get Extensions > panah kanan atas > Install from Disk > pilih zip. Verifikasi: sha256sum -c SHA256SUMS.txt"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG sudah ada; unggah ulang aset (--clobber)..."
+            gh release upload "$TAG" dist/*.zip dist/SHA256SUMS.txt --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt \
+              --repo "$REPO" --verify-tag --generate-notes --title "Ludo3D DLC Tools $TAG" \
+              --notes "Pasang: Blender 4.2+ > Edit > Preferences > Get Extensions > panah kanan atas > Install from Disk > pilih zip. Verifikasi: sha256sum -c SHA256SUMS.txt"
+          fi
       - name: Bersihkan rilis lama (sisakan hanya rilis terbaru)
         env:
           GH_TOKEN: ${{ github.token }}
