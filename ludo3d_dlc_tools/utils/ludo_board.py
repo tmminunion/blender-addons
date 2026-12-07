@@ -6,8 +6,23 @@ import json
 import re
 
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
-CENTER_STYLES = ("blackhole", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "crown")
-YARD_DECOS = ("none", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "royal_pillar", "neon_pylon")
+CENTER_STYLES = (
+    "blackhole", "crown", "dragon_coil", "giant_mushroom", "ice_crystal",
+    "karst_tower", "lantern_pavilion", "lollipop", "magic_crystal", "monas",
+    "pagoda", "pearl_shell", "rumah_adat", "saung", "sky_tower", "stupa",
+    "tesla_coil", "volcano",
+)
+YARD_DECOS = (
+    "none", "coral_reef", "dunes", "fairy_lantern", "glow_mushroom",
+    "ice_crystal", "jukung_boat", "karst_island", "lava_spire", "lollipop",
+    "neon_pylon", "padi", "royal_pillar", "rumah_adat", "sakura_tree",
+    "sky_tower", "stupa", "tesla_coil", "wizard_tower",
+)
+TILE_STYLES = (
+    "default", "candy", "coral", "futuristic", "ice", "marble",
+    "metallic", "root", "rune", "stone", "wood",
+)
+ELEVATION_STYLES = ("flat", "rolling", "pyramid")
 
 
 def rgb_to_hex(rgb):

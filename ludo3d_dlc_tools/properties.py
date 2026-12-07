@@ -11,15 +11,28 @@ from bpy.props import (
 
 try:
     from .utils.naming import DLC_KINDS
-    from .utils.ludo_board import CENTER_STYLES, YARD_DECOS
+    from .utils.ludo_board import CENTER_STYLES, YARD_DECOS, TILE_STYLES, ELEVATION_STYLES
 except ImportError:
     DLC_KINDS = ("pawn", "ludo", "map")
     CENTER_STYLES = ("blackhole", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "crown")
     YARD_DECOS = ("none", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "royal_pillar", "neon_pylon")
+    TILE_STYLES = ("default", "candy", "coral", "futuristic", "ice", "marble", "metallic", "root", "rune", "stone", "wood")
+    ELEVATION_STYLES = ("flat", "rolling", "pyramid")
 
 _KIND_ITEMS = [(k, k, "") for k in DLC_KINDS]
 _CENTER_ITEMS = [(k, k.replace("_", " ").title(), "") for k in CENTER_STYLES]
 _YARD_ITEMS = [(k, "Kosong" if k == "none" else k.replace("_", " ").title(), "") for k in YARD_DECOS]
+_TILE_ITEMS = [(k, "Standar" if k == "default" else k.replace("_", " ").title(), "") for k in TILE_STYLES]
+_ELEV_ITEMS = [
+    ("flat", "Datar (Flat)", "Jalur datar standar"),
+    ("rolling", "Bergelombang (Rolling)", "Jalur naik-turun lembut seperti bukit/ombak"),
+    ("pyramid", "Piramida (Pyramid)", "Jalur menanjak menuju pusat papan"),
+]
+_QA_STATUS_ITEMS = [
+    ("review", "Review (Siap QA)", "Masuk antrean QA preview sebelum tayang ke semua pemain"),
+    ("published", "Published (Live)", "Langsung tayang ke semua pemain"),
+    ("draft", "Draft", "Simpan sebagai draft internal"),
+]
 _LIB_TAB_ITEMS = [
     ("PAWNS", "Pion / Karakter", "Daftar pion .glb bawaan & DLC"),
     ("BOARDS", "Map / Papan", "Daftar papan 3D Ludo bawaan & DLC"),
@@ -27,6 +40,7 @@ _LIB_TAB_ITEMS = [
 _UNLOCK_ITEMS = [
     ("free", "Gratis (Free)", "Langsung terbuka untuk semua pemain"),
     ("shop", "Toko VP (Shop)", "Beli menggunakan VP di game"),
+    ("rank", "Syarat Rank (RP)", "Terbuka saat mencapai minimal poin Rank"),
     ("mission", "Hadiah Misi", "Terbuka dari klaim misi"),
     ("battlepass", "Battle Pass", "Terbuka dari level Battle Pass"),
     ("timed", "Event Terbatas", "Terbuka selama jadwal event"),
@@ -67,6 +81,11 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
     map_title: StringProperty(name="Judul Papan", default="Papan Baru")
     map_center_style: EnumProperty(name="Monumen Tengah", items=_CENTER_ITEMS, default="blackhole")
     map_yard_deco: EnumProperty(name="Dekor Markas", items=_YARD_ITEMS, default="none")
+    map_tile_style: EnumProperty(name="Gaya Ubin", items=_TILE_ITEMS, default="default")
+    map_elevation_style: EnumProperty(name="Kontur Jalur", items=_ELEV_ITEMS, default="flat")
+    map_elevation_amp: FloatProperty(
+        name="Tinggi Kontur", description="Amplitudo naik-turun jalur (0.25-0.65 disarankan)",
+        min=0.0, max=1.2, default=0.34, precision=2)
     map_yard_elevation: FloatProperty(name="Elevasi Markas", min=0.0, max=1.5, default=0.42, precision=2)
     map_home_step_rise: FloatProperty(name="Tinggi Tangga Home", min=0.0, max=0.5, default=0.14, precision=2)
     map_frame_color: FloatVectorProperty(name="Frame", subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.10, 0.16, 0.28))
@@ -94,6 +113,7 @@ class LUDO3D_PG_Settings(bpy.types.PropertyGroup):
     dlc_version: IntProperty(name="Versi", min=1, default=1)
     dlc_unlock_type: EnumProperty(name="Unlock", items=_UNLOCK_ITEMS, default="free")
     dlc_cost_vp: IntProperty(name="Harga VP", min=0, max=100000, default=0)
+    dlc_qa_status: EnumProperty(name="Status QA", items=_QA_STATUS_ITEMS, default="review")
     dlc_required: BoolProperty(name="Wajib unduh saat startup", default=True)
     dlc_file_path: StringProperty(
         name="File Aset", description="Path .glb (pion) atau .json (papan ludo)", subtype="FILE_PATH", default="")

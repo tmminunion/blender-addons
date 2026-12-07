@@ -148,6 +148,51 @@ def _add_studio_lights(col):
         col.objects.link(lobj)
 
 
+def _detect_atlas_3x2(image_path):
+    """Deteksi apakah gambar dadu berformat UV Atlas 3x2 (rasio ~1.5, mis. 768x512)."""
+    if not image_path or not os.path.isfile(image_path):
+        return False
+    try:
+        img = bpy.data.images.load(image_path, check_existing=True)
+        w, h = img.size[0], img.size[1]
+        if w > 0 and h > 0:
+            return (float(w) / float(h)) >= 1.35
+    except Exception:
+        pass
+    return False
+
+
+def _apply_uv_atlas_3x2(mesh):
+    """Petakan UV kubus dadu ke grid Atlas 3x2 (baris atas 1-3, baris bawah 4-6) 1:1 Godot LudoBoardBuilder."""
+    uv_layer = mesh.uv_layers.active or mesh.uv_layers.new(name="UVMap")
+    # Mapping normal dominan ke cell (col, row_from_bottom) di atlas 3x2:
+    # Sisi 1 (+Z): col 0, top (row 1); Sisi 2 (+Y): col 1, top; Sisi 3 (+X): col 2, top
+    # Sisi 4 (-X): col 0, bot (row 0); Sisi 5 (-Y): col 1, bot; Sisi 6 (-Z): col 2, bot
+    face_cells = [
+        (Vector((0, 0, 1)), Vector((1, 0, 0)), Vector((0, 1, 0)), 0, 1),   # 1
+        (Vector((0, 1, 0)), Vector((-1, 0, 0)), Vector((0, 0, 1)), 1, 1),  # 2
+        (Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)), 2, 1),   # 3
+        (Vector((-1, 0, 0)), Vector((0, -1, 0)), Vector((0, 0, 1)), 0, 0), # 4
+        (Vector((0, -1, 0)), Vector((1, 0, 0)), Vector((0, 0, 1)), 1, 0),  # 5
+        (Vector((0, 0, -1)), Vector((1, 0, 0)), Vector((0, -1, 0)), 2, 0), # 6
+    ]
+    cw, ch = 1.0 / 3.0, 0.5
+    pad = 0.012
+    for poly in mesh.polygons:
+        if poly.material_index != 0:
+            continue
+        n = poly.normal
+        best = max(face_cells, key=lambda fc: n.dot(fc[0]))
+        _fn, tu, tv, col, row = best
+        u0, v0 = col * cw + pad, row * ch + pad
+        us, vs = cw - 2.0 * pad, ch - 2.0 * pad
+        for li in poly.loop_indices:
+            vco = mesh.vertices[mesh.loops[li].vertex_index].co - Vector((0.0, 0.0, 0.75))
+            lu = max(0.0, min(1.0, (vco.dot(tu) / 1.5) + 0.5))
+            lv = max(0.0, min(1.0, (vco.dot(tv) / 1.5) + 0.5))
+            uv_layer.data[li].uv = (u0 + lu * us, v0 + lv * vs)
+
+
 def build_dice_master_template(
     context,
     base_hex="#f2f5fb",
@@ -157,8 +202,22 @@ def build_dice_master_template(
     emission_energy=0.0,
     pip_emission=0.0,
     image_path="",
+    show_pips=True,
+    uv_atlas_3x2=None,
+    base_color=None,
+    pip_color=None,
+    emission=None,
 ):
-    """Bangun Master Template Dadu 3D 1:1 Godot (kubus rounded 1.5m + pip 6 sisi + 2 material siap edit)."""
+    """Bangun Master Template Dadu 3D 1:1 Godot (kubus rounded 1.5m + pip 6 sisi + UV Atlas 3x2 + 2 material)."""
+    if base_color is not None:
+        base_hex = base_color
+    if pip_color is not None:
+        pip_hex = pip_color
+    if emission is not None:
+        emission_energy = emission
+    if uv_atlas_3x2 is None:
+        uv_atlas_3x2 = _detect_atlas_3x2(image_path)
+
     col = _get_or_create_collection(context)
 
     body_mat = _ensure_body_material(base_hex, metallic, roughness, emission_energy, image_path)
@@ -182,23 +241,24 @@ def build_dice_master_template(
         f.material_index = 0
         f.smooth = True
 
-    # 2. Pip 3D timbul halus di 6 sisi (material slot 1 = LudoDice_PipMat)
-    half = 0.752
-    pip_radius = 0.125
-    pip_depth = 0.025
-    for face_val, nrm, tu, tv in _FACE_BASIS:
-        nrm, tu, tv = Vector(nrm), Vector(tu), Vector(tv)
-        for pu, pv in _PIP_LAYOUT[face_val]:
-            center = nrm * half + tu * (pu * 0.62) + tv * (pv * 0.62)
-            ret = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=pip_radius)
-            for v in ret["verts"]:
-                # Pipihkan sepanjang normal agar tampak seperti dot dadu premium
-                local_n = v.co.dot(nrm)
-                v.co = v.co - nrm * (local_n * (1.0 - pip_depth / pip_radius)) + center
-            for v in ret["verts"]:
-                for lf in v.link_faces:
-                    lf.material_index = 1
-                    lf.smooth = True
+    # 2. Pip 3D timbul halus di 6 sisi (material slot 1 = LudoDice_PipMat) — hanya jika show_pips aktif & bukan atlas
+    if show_pips and not uv_atlas_3x2:
+        half = 0.752
+        pip_radius = 0.125
+        pip_depth = 0.025
+        for face_val, nrm, tu, tv in _FACE_BASIS:
+            nrm, tu, tv = Vector(nrm), Vector(tu), Vector(tv)
+            for pu, pv in _PIP_LAYOUT[face_val]:
+                center = nrm * half + tu * (pu * 0.62) + tv * (pv * 0.62)
+                ret = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=pip_radius)
+                for v in ret["verts"]:
+                    # Pipihkan sepanjang normal agar tampak seperti dot dadu premium
+                    local_n = v.co.dot(nrm)
+                    v.co = v.co - nrm * (local_n * (1.0 - pip_depth / pip_radius)) + center
+                for v in ret["verts"]:
+                    for lf in v.link_faces:
+                        lf.material_index = 1
+                        lf.smooth = True
 
     # Posisikan dasar dadu di z = 0
     bmesh.ops.translate(bm, verts=bm.verts, vec=Vector((0.0, 0.0, 0.75)))
@@ -211,18 +271,21 @@ def build_dice_master_template(
     obj = bpy.data.objects.new(DICE_OBJ_NAME, mesh)
     col.objects.link(obj)
 
-    # Auto-UV Smart Project agar gambar tekstur langsung pas di semua sisi
+    # Auto-UV: gunakan Atlas 3x2 (6 sisi berbeda) atau Cube Project (1 gambar semua sisi)
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     context.view_layer.objects.active = obj
-    try:
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.uv.cube_project(cube_size=1.5)
-        bpy.ops.object.mode_set(mode="OBJECT")
-    except Exception:
-        if context.mode != "OBJECT":
+    if uv_atlas_3x2:
+        _apply_uv_atlas_3x2(mesh)
+    else:
+        try:
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            bpy.ops.uv.cube_project(cube_size=1.5)
             bpy.ops.object.mode_set(mode="OBJECT")
+        except Exception:
+            if context.mode != "OBJECT":
+                bpy.ops.object.mode_set(mode="OBJECT")
 
     _add_studio_lights(col)
     return obj
@@ -350,9 +413,16 @@ class LUDO3D_OT_apply_dice_image(bpy.types.Operator):
         if not fp or not os.path.isfile(fp):
             self.report({"ERROR"}, "File gambar tidak ditemukan.")
             return {"CANCELLED"}
+        is_atlas = _detect_atlas_3x2(fp)
         mat = bpy.data.materials.get(BODY_MAT_NAME)
-        if mat is None:
-            build_dice_master_template(context, image_path=fp)
+        if mat is None or is_atlas:
+            build_dice_master_template(
+                context,
+                image_path=fp,
+                show_pips=not is_atlas,
+                uv_atlas_3x2=is_atlas,
+            )
+            context.scene.ludo3d.dice_show_pips = not is_atlas
         else:
             nt = mat.node_tree
             bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
@@ -364,8 +434,9 @@ class LUDO3D_OT_apply_dice_image(bpy.types.Operator):
             tex.image = bpy.data.images.load(fp, check_existing=True)
             if bsdf:
                 nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-        common.store_report(context, [("OK", "Gambar dadu diterapkan: " + os.path.basename(fp))])
-        self.report({"INFO"}, "Gambar dadu diterapkan!")
+        mode_lbl = "UV Atlas 3x2 (6 sisi)" if is_atlas else "Tekstur Kubus"
+        common.store_report(context, [("OK", "Gambar dadu (%s) diterapkan: %s" % (mode_lbl, os.path.basename(fp)))])
+        self.report({"INFO"}, "Gambar dadu diterapkan (%s)!" % mode_lbl)
         return {"FINISHED"}
 
 
@@ -435,6 +506,7 @@ class LUDO3D_OT_publish_dice(bpy.types.Operator):
 
         studio_url = preferences.resolve_studio_url(context)
         studio_pin = preferences.resolve_studio_pin(context)
+        admin_key = preferences.resolve_admin_key(context)
         meta = {
             "id": did,
             "title": title,
@@ -442,6 +514,7 @@ class LUDO3D_OT_publish_dice(bpy.types.Operator):
             "version": int(s.dlc_version),
             "unlock_type": s.dlc_unlock_type,
             "cost_vp": int(s.dlc_cost_vp) if s.dlc_unlock_type == "shop" else 0,
+            "qa_status": getattr(s, "dlc_qa_status", "review") or "review",
             "required": "true" if s.dlc_required else "false",
             "active": "true",
         }
@@ -451,7 +524,8 @@ class LUDO3D_OT_publish_dice(bpy.types.Operator):
             )
             try:
                 res = dlc_client.publish_via_studio_api(
-                    studio_url, studio_pin, "dice", meta, out_path, thumb_path=thumb_png
+                    studio_url, studio_pin, "dice", meta, out_path,
+                    thumb_path=thumb_png, admin_key=admin_key,
                 )
             except Exception as exc:
                 common.store_report(context, [("FAIL", str(exc))])

@@ -131,6 +131,17 @@ class LUDO3D_OT_load_ludo_board(bpy.types.Operator):
         yd = str(b.get("yard_deco") or "none").strip().lower() or "none"
         if yd in ludo_board.YARD_DECOS:
             s.map_yard_deco = yd
+        ts = str(b.get("tile_style") or "default").strip().lower() or "default"
+        if ts in ludo_board.TILE_STYLES:
+            s.map_tile_style = ts
+        ev = b.get("elevation")
+        if isinstance(ev, dict):
+            es = str(ev.get("style") or "flat").strip().lower()
+            s.map_elevation_style = es if es in ludo_board.ELEVATION_STYLES else "flat"
+            if ev.get("amp") is not None:
+                s.map_elevation_amp = float(ev["amp"])
+        else:
+            s.map_elevation_style = "flat"
         if b.get("yard_elevation") is not None:
             s.map_yard_elevation = float(b["yard_elevation"])
         if b.get("home_step_rise") is not None:
@@ -229,6 +240,13 @@ class LUDO3D_OT_export_ludo_board(bpy.types.Operator):
             "center_style": s.map_center_style,
             "yard_deco": "" if s.map_yard_deco == "none" else s.map_yard_deco,
         })
+        if s.map_tile_style != "default":
+            data["board"]["tile_style"] = s.map_tile_style
+        if s.map_elevation_style != "flat":
+            data["board"]["elevation"] = {
+                "style": s.map_elevation_style,
+                "amp": round(float(s.map_elevation_amp), 3),
+            }
         data["environment"] = {
             "sky_top": ludo_board.rgb_to_hex(s.map_sky_top),
             "sky_horizon": ludo_board.rgb_to_hex(s.map_sky_horizon),

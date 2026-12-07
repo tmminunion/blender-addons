@@ -192,6 +192,10 @@ class LUDO3D_PT_map(_Base, bpy.types.Panel):
         col.label(text="Tema & Geometri")
         col.prop(s, "map_center_style")
         col.prop(s, "map_yard_deco")
+        col.prop(s, "map_tile_style")
+        col.prop(s, "map_elevation_style")
+        if s.map_elevation_style != "flat":
+            col.prop(s, "map_elevation_amp")
         col.prop(s, "map_yard_elevation")
         col.prop(s, "map_home_step_rise")
 
@@ -277,6 +281,7 @@ class LUDO3D_PT_dlc(_Base, bpy.types.Panel):
         col.prop(s, "dlc_unlock_type")
         if s.dlc_unlock_type == "shop":
             col.prop(s, "dlc_cost_vp")
+        col.prop(s, "dlc_qa_status")
         col.prop(s, "dlc_required")
         col.prop(s, "dlc_file_path")
 

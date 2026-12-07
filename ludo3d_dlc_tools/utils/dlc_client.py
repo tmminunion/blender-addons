@@ -95,38 +95,54 @@ def publish_direct_to_dlc_server(api_base, admin_key, payload, timeout=30):
         raise RuntimeError("Server DLC menolak (%d): %s" % (exc.code, err_body[:240])) from exc
 
 
-def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90, thumb_path=None):
-    """1-Klik Publish via 3D Ludo Studio Next.js (login PIN cookie -> /api/publish-dlc + auto thumbnail PNG)."""
+def _guess_content_type(file_path):
+    ext = os.path.splitext(file_path)[1].lower()
+    return {
+        ".glb": "model/gltf-binary",
+        ".json": "application/json",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+    }.get(ext, "application/octet-stream")
+
+
+def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90, thumb_path=None, admin_key=""):
+    """1-Klik Publish via 3D Ludo Studio Next.js (PIN cookie atau X-Admin-Key -> /api/publish-dlc + auto thumbnail)."""
     base = str(studio_url or "https://3d-ludo-studio.vercel.app").rstrip("/")
-    if not pin:
-        raise ValueError("PIN Web Studio belum diisi (isi di Edit > Preferences > Add-ons > Ludo3D DLC Tools).")
+    pin_str = str(pin or "").strip()
+    akey_str = str(admin_key or "").strip()
+    if not pin_str and not akey_str:
+        raise ValueError("PIN Web Studio atau Admin Key belum diisi (isi di Edit > Preferences > Add-ons > Ludo3D DLC Tools).")
     if not os.path.isfile(file_path):
         raise FileNotFoundError("File aset tidak ditemukan: %s" % file_path)
 
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
-    # 1) Login dengan PIN -> dapatkan HttpOnly session cookie
-    login_req = urllib.request.Request(
-        base + "/api/auth/login",
-        data=json.dumps({"pin": str(pin).strip()}).encode("utf-8"),
-        method="POST",
-        headers={"Content-Type": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.5"},
-    )
+    # 1) Login dengan PIN -> dapatkan HttpOnly session cookie (hanya jika PIN diisi)
     cookie_pairs = []
-    try:
-        with opener.open(login_req, timeout=20) as resp:
-            raw_set_cookies = resp.headers.get_all("Set-Cookie") or []
-            for sc in raw_set_cookies:
-                pair = sc.split(";", 1)[0].strip()
-                if "=" in pair:
-                    cookie_pairs.append(pair)
-            login_data = json.loads(resp.read().decode("utf-8"))
-            if not login_data.get("ok"):
-                raise RuntimeError(login_data.get("error") or "Login PIN Studio gagal")
-    except urllib.error.HTTPError as exc:
-        err_body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError("Login PIN Studio ditolak (%d): %s" % (exc.code, err_body[:200])) from exc
+    if pin_str:
+        login_req = urllib.request.Request(
+            base + "/api/auth/login",
+            data=json.dumps({"pin": pin_str}).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json", "User-Agent": "Ludo3DBlenderAddon/0.9"},
+        )
+        try:
+            with opener.open(login_req, timeout=20) as resp:
+                raw_set_cookies = resp.headers.get_all("Set-Cookie") or []
+                for sc in raw_set_cookies:
+                    pair = sc.split(";", 1)[0].strip()
+                    if "=" in pair:
+                        cookie_pairs.append(pair)
+                login_data = json.loads(resp.read().decode("utf-8"))
+                if not login_data.get("ok"):
+                    raise RuntimeError(login_data.get("error") or "Login PIN Studio gagal")
+        except urllib.error.HTTPError as exc:
+            if not akey_str:
+                err_body = exc.read().decode("utf-8", errors="replace")
+                raise RuntimeError("Login PIN Studio ditolak (%d): %s" % (exc.code, err_body[:200])) from exc
 
     thumb_bytes = None
     if thumb_path and os.path.isfile(thumb_path):
@@ -134,7 +150,7 @@ def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90, t
             thumb_bytes = tfh.read()
 
     # 2) Upload ke /api/publish-dlc (+ thumbnail jika ada)
-    kind_clean = str(kind).strip().lower()
+    kind_clean = str(kind).strip().lower() or "pawn"
     if kind_clean == "ludo":
         with open(file_path, "r", encoding="utf-8") as fh:
             board_obj = json.load(fh)
@@ -147,28 +163,30 @@ def publish_via_studio_api(studio_url, pin, kind, meta, file_path, timeout=90, t
         ctype = "application/json; charset=utf-8"
     else:
         with open(file_path, "rb") as fh:
-            glb_bytes = fh.read()
+            asset_bytes = fh.read()
         fields = {k: str(v) for k, v in meta.items() if v is not None}
-        fields["kind"] = "pawn"
+        fields["kind"] = kind_clean
         extra = []
         if thumb_bytes and len(thumb_bytes) > 64:
-            extra.append(("thumb", os.path.basename(thumb_path), thumb_bytes, "image/png"))
+            extra.append(("thumb", os.path.basename(thumb_path), thumb_bytes, _guess_content_type(thumb_path)))
         body_bytes, ctype = encode_multipart(
             fields,
             file_field="file",
             filename=os.path.basename(file_path),
-            file_bytes=glb_bytes,
-            content_type="model/gltf-binary",
+            file_bytes=asset_bytes,
+            content_type=_guess_content_type(file_path),
             extra_files=extra,
         )
 
     pub_headers = {
         "Content-Type": ctype,
         "Accept": "application/json",
-        "User-Agent": "Ludo3DBlenderAddon/0.5",
+        "User-Agent": "Ludo3DBlenderAddon/0.9",
     }
     if cookie_pairs:
         pub_headers["Cookie"] = "; ".join(cookie_pairs)
+    if akey_str:
+        pub_headers["X-Admin-Key"] = akey_str
 
     pub_req = urllib.request.Request(
         base + "/api/publish-dlc",

@@ -88,6 +88,13 @@ Tujuan: aset pion & papan tampil sebagai grid thumbnail besar di tengah layar, b
 - [ ] Preview 3D papan 1:1 dari kartu
 - [ ] Render otomatis thumbnail papan DLC yang belum punya gambar
 
+## Fase 8 — Fix v0.9.1: Dadu UV Atlas 3×2, Sinkronisasi Map Phase 10–13 & Studio Publish API (Selesai)
+- [x] Perbaiki crash `TypeError` pada `studio_sync.py` saat tarik dadu JSON/gambar (`base_hex`/`pip_hex`/`emission_energy`/`show_pips`)
+- [x] Tambah dukungan deteksi & pemetaan otomatis **UV Atlas 3×2** (6 sisi berbeda) di `operators/dice.py`
+- [x] Sinkronkan 18 `CENTER_STYLES`, 19 `YARD_DECOS`, 11 `TILE_STYLES`, dan `board.elevation` (`flat`/`rolling`/`pyramid` + `amp`) 1:1 dengan `3d-ludo` di `ludo_board.py`, `properties.py`, `map.py`, `studio_sync.py`, dan `panels/main.py`
+- [x] Perbaiki bug `publish_via_studio_api()` yang menimpa `kind="dice"` menjadi `"pawn"` & dukung autentikasi `X-Admin-Key` + parameter `qa_status` (`review`/`published`/`draft`) + unlock `rank`
+- [x] Naikkan versi ke `0.9.1`, jalankan `test_utils.py` + `smoke_test_addon.py`, dan build `exports/ludo3d_dlc_tools_v0.9.1.zip`
+
 ## Catatan / Backlog
 - [ ] Preset ekspor khusus map besar (batas ukuran file DLC)
 - [ ] Batch export banyak pion sekaligus

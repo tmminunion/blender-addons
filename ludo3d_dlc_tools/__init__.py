@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Ludo3D DLC Tools",
     "author": "nufat",
-    "version": (0, 9, 0),
+    "version": (0, 9, 1),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar (N) > Ludo3D",
     "description": "Katalog Pion & Map 1:1 (BlenderKit), Save As remix, Auto-Thumbnail PNG, 1-klik publish DLC & MCP",

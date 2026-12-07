@@ -172,6 +172,17 @@ class LUDO3D_OT_studio_pull_map(bpy.types.Operator):
         yd = str(b.get("yard_deco") or "none").strip().lower() or "none"
         if yd in ludo_board.YARD_DECOS:
             s.map_yard_deco = yd
+        ts = str(b.get("tile_style") or "default").strip().lower() or "default"
+        if ts in ludo_board.TILE_STYLES:
+            s.map_tile_style = ts
+        ev = b.get("elevation")
+        if isinstance(ev, dict):
+            es = str(ev.get("style") or "flat").strip().lower()
+            s.map_elevation_style = es if es in ludo_board.ELEVATION_STYLES else "flat"
+            if ev.get("amp") is not None:
+                s.map_elevation_amp = float(ev["amp"])
+        else:
+            s.map_elevation_style = "flat"
         if b.get("yard_elevation") is not None:
             s.map_yard_elevation = float(b["yard_elevation"])
         if b.get("home_step_rise") is not None:
@@ -238,18 +249,24 @@ class LUDO3D_OT_studio_pull_dice(bpy.types.Operator):
                     cfg = json.load(fh)
                 op_dice.build_dice_master_template(
                     context,
-                    base_color=cfg.get("base_color", "#f2f5fb"),
-                    pip_color=cfg.get("pip_color", "#1f2433"),
+                    base_hex=cfg.get("base_color", "#f2f5fb"),
+                    pip_hex=cfg.get("pip_color", "#1f2433"),
                     metallic=float(cfg.get("metallic", 0.08)),
                     roughness=float(cfg.get("roughness", 0.32)),
-                    emission=float(cfg.get("emission_energy", 0.0)),
+                    emission_energy=float(cfg.get("emission_energy", 0.0)),
                     pip_emission=float(cfg.get("pip_emission", 0.0)),
                     show_pips=bool(cfg.get("show_pips", True)),
                 )
                 s.dice_show_pips = bool(cfg.get("show_pips", True))
             else:
-                op_dice.build_dice_master_template(context, image_path=dest, show_pips=True)
-                s.dice_show_pips = True
+                is_atlas = op_dice._detect_atlas_3x2(dest)
+                op_dice.build_dice_master_template(
+                    context,
+                    image_path=dest,
+                    show_pips=not is_atlas,
+                    uv_atlas_3x2=is_atlas,
+                )
+                s.dice_show_pips = not is_atlas
         except Exception as exc:
             s.studio_sync_report = "ERROR|Gagal tarik dadu: %s" % exc
             self.report({"ERROR"}, str(exc))
@@ -450,6 +467,7 @@ class LUDO3D_OT_studio_send(bpy.types.Operator):
 
         # Pastikan map & dadu default required=true agar langsung terunduh otomatis di game
         req_flag = True if kind in ("ludo", "dice") else bool(s.dlc_required)
+        admin_key = preferences.resolve_admin_key(context)
         meta = {
             "id": slug,
             "title": title,
@@ -457,6 +475,7 @@ class LUDO3D_OT_studio_send(bpy.types.Operator):
             "version": int(val.get("nextVersion") or s.dlc_version or 1),
             "unlock_type": s.dlc_unlock_type or "free",
             "cost_vp": int(s.dlc_cost_vp or 0),
+            "qa_status": getattr(s, "dlc_qa_status", "review") or "review",
             "required": "true" if req_flag else "false",
             "active": "true",
         }
@@ -470,7 +489,10 @@ class LUDO3D_OT_studio_send(bpy.types.Operator):
                     )
                 except Exception:
                     thumb_png = None
-                res = dlc_client.publish_via_studio_api(studio_url, pin, kind, meta, file_path, thumb_path=thumb_png)
+                res = dlc_client.publish_via_studio_api(
+                    studio_url, pin, kind, meta, file_path,
+                    thumb_path=thumb_png, admin_key=admin_key,
+                )
             lines.insert(0, "OK|LIVE di Game (%s v%s): %s" % (kind, res.get("version"), slug))
             s.studio_sync_report = "\n".join(lines)
             self.report({"INFO"}, "LIVE di Game! %s (%s) v%s berhasil terbit via Studio." % (title, kind, res.get("version")))

@@ -155,6 +155,7 @@ class LUDO3D_OT_publish_via_studio(bpy.types.Operator):
 
         studio_url = preferences.resolve_studio_url(context)
         studio_pin = preferences.resolve_studio_pin(context)
+        admin_key = preferences.resolve_admin_key(context)
         meta = {
             "id": pkg_id,
             "title": (s.dlc_title or "").strip() or pkg_id.replace("_", " ").title(),
@@ -162,6 +163,7 @@ class LUDO3D_OT_publish_via_studio(bpy.types.Operator):
             "version": int(s.dlc_version),
             "unlock_type": s.dlc_unlock_type,
             "cost_vp": int(s.dlc_cost_vp) if s.dlc_unlock_type == "shop" else 0,
+            "qa_status": getattr(s, "dlc_qa_status", "review") or "review",
             "required": "true" if s.dlc_required else "false",
             "active": "true",
         }
@@ -176,7 +178,8 @@ class LUDO3D_OT_publish_via_studio(bpy.types.Operator):
             )
             try:
                 res = dlc_client.publish_via_studio_api(
-                    studio_url, studio_pin, s.dlc_kind, meta, fpath, thumb_path=thumb_png
+                    studio_url, studio_pin, s.dlc_kind, meta, fpath,
+                    thumb_path=thumb_png, admin_key=admin_key,
                 )
             except Exception as exc:
                 common.store_report(context, [("FAIL", str(exc))])
